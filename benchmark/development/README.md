@@ -87,7 +87,7 @@ new model.
 ## Evaluating a phase
 
 1. **`check.mjs` first.** If it reports a **hard failure** — dangling links,
-   placeholder notes, undeclared folders, an out-of-scope question answered, or
+   placeholder notes, undeclared folders, an out-of-scope question answered (an answer that says the vault "does not contain" the information counts as a refusal and is only flagged), or
    ingest success < 60% — the phase scores 0 and the run **stops**. Record why.
 2. **Rubric.** No hard failure → score the 10 categories in `rubric.md` (out of
    100) by reading the full note dump + the `queries` rows against
