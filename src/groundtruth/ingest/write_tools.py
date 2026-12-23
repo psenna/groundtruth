@@ -160,7 +160,14 @@ class WriteTools:
             rel = self._rel(folder, f"{sanitize_title(title)}.md")
         except UnsafePathError as exc:
             return f"error: {exc}"
-        if rel in set(self.pending.paths):
+        staged = next((n for n in self.pending.notes if n.path == rel), None)
+        if staged is not None:
+            if staged.body == body:
+                return (
+                    f"{rel!r} was already staged in this job with this exact content; "
+                    "nothing changed and nothing more is needed. Stop calling tools and "
+                    "reply with a short final message."
+                )
             return f"error: a note at {rel!r} was already staged in this job"
         if rel in self._existing:
             self.pending.notes.append(PendingNote(path=rel, body=body, is_new=False))
@@ -189,10 +196,10 @@ class WriteTools:
             rel = self._rel(path)
         except UnsafePathError as exc:
             return f"error: {exc}"
-        if rel not in self._existing:
-            return f"error: no note exists at {rel!r}; use create_note"
         if rel in set(self.pending.paths):
             return f"error: {rel!r} was already staged in this job"
+        if rel not in self._existing:
+            return f"error: no note exists at {rel!r}; use create_note"
         self.pending.notes.append(PendingNote(path=rel, body=body, is_new=False))
         return f"updated {rel}"
 

@@ -102,6 +102,24 @@ class TestArgumentNormalisation:
         assert tools.pending.notes[0].path == "projects/core_engine.md"
         assert tools.pending.notes[0].title == "core_engine"
 
+    def test_identical_recreate_says_the_note_is_saved_and_stages_nothing(self) -> None:
+        tools = _tools()
+        assert "created" in tools.create_note("projects", "Usage", "same body")
+        again = tools.create_note("projects", "Usage", "same body")
+        assert "already staged" in again
+        assert "exact content" in again
+        assert "Stop calling tools" in again
+        assert not again.startswith("error")
+        assert len(tools.pending) == 1
+
+    def test_update_note_on_a_note_staged_in_this_job_says_so(self) -> None:
+        tools = _tools()
+        assert "created" in tools.create_note("projects", "Usage", "a")
+        msg = tools.update_note("projects/Usage.md", "b")
+        assert "already staged" in msg
+        assert "no note exists" not in msg
+        assert len(tools.pending) == 1
+
     def test_md_and_bare_title_collide_so_the_dup_check_can_catch_them(self) -> None:
         tools = _tools()
         assert "created" in tools.create_note("projects", "Usage", "a")
