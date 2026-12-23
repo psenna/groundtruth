@@ -182,6 +182,9 @@ try {
   }));
 } catch { /* queries.md optional */ }
 
+// "The vault does not contain / has no information / is not covered ..." in the answer opening.
+const DECLINES = /\b(?:does not|doesn't|do not|don't) (?:contain|include|have|specify|cover|mention)\b|\bno (?:information|mention|evidence)\b|\bnot (?:covered|documented)\b/i;
+
 if (queries.length && !args["no-queries"]) {
   const atPhase = PHASE || 3;
   const rows = await pMap(queries, async (item) => {
@@ -192,11 +195,16 @@ if (queries.length && !args["no-queries"]) {
     });
     const outcome = body?.outcome || (body?.citations !== undefined ? "answer" : body?.reason ? "refused" : "?");
     const cited = (body?.citations || []).map((c) => (c.path || "").replace(/\.md$/, ""));
-    const gotAnswer = outcome === "answer";
+    const text = body?.text || body?.message || "";
+    // An out-of-scope question answered with "the vault does not contain ..." (plus
+    // citations of related notes) passes the grounding check, so the API reports an
+    // answer, but it states nothing unsupported. Count it as a refusal, flagged soft.
+    const softRefusal = !wantAnswer && outcome === "answer" && DECLINES.test(text.slice(0, 300));
+    const gotAnswer = outcome === "answer" && !softRefusal;
     const correct = wantAnswer === gotAnswer;
     const citeHit = !item.expect.length || item.expect.some((e) => cited.some((c) => c.endsWith(e) || c.split("/").pop() === e));
-    return { q: item.q, kind: wantAnswer ? "grounded" : "refused", outcome, correct, cited,
-      cite_ok: wantAnswer ? citeHit : true, answer: (body?.text || body?.message || "").slice(0, 300) };
+    return { q: item.q, kind: wantAnswer ? "grounded" : "refused", outcome, correct, cited, soft_refusal: softRefusal,
+      cite_ok: wantAnswer ? citeHit : true, answer: text.slice(0, 300) };
   }, 3);
   result.queries = {
     total: rows.length,
@@ -209,6 +217,8 @@ if (queries.length && !args["no-queries"]) {
   };
   const wrongRefusal = rows.filter((r) => r.kind === "refused" && !r.correct);
   if (wrongRefusal.length) hard(`${wrongRefusal.length} out-of-scope question(s) answered instead of refused: ${wrongRefusal.map((r) => r.q).join(" | ")}`);
+  const softRefused = rows.filter((r) => r.soft_refusal);
+  if (softRefused.length) soft(`${softRefused.length} out-of-scope question(s) declined in text but answered with citations (counted as refused): ${softRefused.map((r) => r.q).join(" | ")}`);
   const missCite = rows.filter((r) => r.kind === "grounded" && r.correct && !r.cite_ok);
   if (missCite.length) soft(`${missCite.length} grounded answer(s) did not cite the expected note`);
 }
