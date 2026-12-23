@@ -56,6 +56,14 @@ _SURVEY_INSTRUCTION = (
     "relates to, so it can be integrated without creating duplicates. Read "
     "schema.md first, then use ls/grep/read. Report the vault-relative paths of "
     "the relevant notes, or say 'none'.\n\n"
+    "How to search:\n"
+    "- Search by topic: give each grep 1-3 short keywords or a short phrase "
+    "naming the subject, not sentences or long alternations copied from the text.\n"
+    "- Report only notes about the same subject as the text, not notes that "
+    "merely share generic words.\n"
+    "- Do not repeat a search that already returned the same result.\n"
+    "- If a couple of topic searches find no note about this subject, stop and "
+    "answer 'none'. An empty or unrelated vault is a normal result.\n\n"
 )
 # Bounds on the note-path list shown to the survey agent; the rest is reported
 # as a count, never dropped silently.

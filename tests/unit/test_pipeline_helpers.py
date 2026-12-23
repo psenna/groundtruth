@@ -69,6 +69,16 @@ class TestNotePathListing:
 
 
 class TestSurveyPrompt:
+    def test_instruction_gives_search_and_stopping_guidance(self) -> None:
+        prompt = _survey_prompt("SRC", set())
+        for phrase in (
+            "1-3 short keywords",
+            "same subject",
+            "answer 'none'",
+            "Do not repeat a search",
+        ):
+            assert phrase in prompt
+
     def test_lists_every_note_path(self) -> None:
         paths = {"companies/Acme Corp.md", "people/Zoë.md", "projects/Code Review.md"}
         prompt = _survey_prompt("SRC", paths)
