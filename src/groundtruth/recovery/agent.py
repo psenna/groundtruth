@@ -46,11 +46,14 @@ def recover(
     client: LLMLike,
     *,
     limits: Limits | None = None,
+    query_id: str = "",
 ) -> AgentOutcome:
     """Run the recovery agent loop for ``question`` against ``vault``.
 
     Returns an :class:`AgentOutcome` — ``completed`` with the answer text,
     ``exhausted`` when the budget runs out (never an exception), or ``failed``.
+    ``query_id`` labels the ``query`` stage log line so a request can be matched
+    to its LLM call log file.
     """
     schema = load_schema(vault.vault_dir)
     budget = Budget(BudgetLimits.from_limits(limits) if limits is not None else BudgetLimits())
@@ -59,7 +62,7 @@ def recover(
     outcome = run_agent(client, "answer", prompt, tools, budget)
     # A cost-accounting log line, not a vault write — invariant 1 holds (§8.1).
     log_stage(
-        "",
+        query_id,
         vault.name,
         "query",
         outcome.status.value,
