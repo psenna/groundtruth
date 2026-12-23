@@ -1,6 +1,14 @@
 from __future__ import annotations
 
-from groundtruth.ingest.pipeline import _note_path_listing, _retry_feedback
+from groundtruth.ingest.pipeline import (
+    _SURVEY_INSTRUCTION,
+    _SURVEY_MAX_LISTING_BYTES,
+    _SURVEY_MAX_PATHS,
+    _note_path_listing,
+    _retry_feedback,
+    _survey_note_listing,
+    _survey_prompt,
+)
 from groundtruth.ingest.schema import Schema
 from groundtruth.ingest.validator import ValidationRejectionError
 
@@ -58,3 +66,57 @@ class TestNotePathListing:
         assert len(lines) == 1000
         assert lines[0] == "- f/0000.md"
         assert lines == sorted(lines)
+
+
+class TestSurveyPrompt:
+    def test_lists_every_note_path(self) -> None:
+        paths = {"companies/Acme Corp.md", "people/Zoë.md", "projects/Code Review.md"}
+        prompt = _survey_prompt("SRC", paths)
+        lines = prompt.splitlines()
+        positions = [lines.index(p) for p in sorted(paths)]
+        assert positions == sorted(positions)
+        assert "The vault has 3 note(s). Vault-relative paths:" in lines
+        assert not any("more note(s)" in line for line in lines)
+        assert prompt.startswith(_SURVEY_INSTRUCTION)
+        assert prompt.endswith("SRC")
+
+    def test_empty_vault_says_no_notes_yet(self) -> None:
+        assert "The vault has no notes yet." in _survey_prompt("SRC", set()).splitlines()
+
+    def test_over_path_cap_truncates_with_count_line(self) -> None:
+        paths = [f"f/{i:04d}.md" for i in range(_SURVEY_MAX_PATHS + 25)]
+        lines = _survey_prompt("SRC", set(paths)).splitlines()
+        for p in paths[:_SURVEY_MAX_PATHS]:
+            assert p in lines
+        assert f"f/{_SURVEY_MAX_PATHS:04d}.md" not in lines
+        more = [line for line in lines if "25 more" in line]
+        assert len(more) == 1
+        assert "ls/grep" in more[0]
+
+    def test_over_byte_cap_truncates_with_count_line(self) -> None:
+        paths = {f"notes/{i:03d}-" + "x" * 190 + ".md" for i in range(100)}
+        lines = _survey_note_listing(paths).splitlines()
+        listed = [line for line in lines if line in paths]
+        assert 0 < len(listed) < 100
+        assert sum(len(line.encode()) + 1 for line in listed) <= _SURVEY_MAX_LISTING_BYTES
+        assert listed == sorted(paths)[: len(listed)]
+        used = sum(len(line.encode()) + 1 for line in listed)
+        next_path = sorted(paths)[len(listed)]
+        assert used + len(next_path.encode()) + 1 > _SURVEY_MAX_LISTING_BYTES  # packed full
+        left_out = 100 - len(listed)
+        assert any(line.startswith(f"... and {left_out} more note(s)") for line in lines)
+
+    def test_a_single_path_over_the_byte_cap_is_counted_not_listed(self) -> None:
+        huge = "notes/" + "x" * _SURVEY_MAX_LISTING_BYTES + ".md"
+        lines = _survey_note_listing({huge, "a/b.md"}).splitlines()
+        assert "a/b.md" in lines  # sorted first, so it still fits
+        assert huge not in lines
+        assert any(line.startswith("... and 1 more note(s)") for line in lines)
+        only = _survey_note_listing({huge}).splitlines()
+        assert huge not in only
+        assert any(line.startswith("... and 1 more note(s)") for line in only)
+
+    def test_source_text_is_kept_verbatim(self) -> None:
+        text = "## Heading\n\nUse {{x}} as-is.\n"
+        prompt = _survey_prompt(text, {"a/b.md"})
+        assert prompt.endswith("## Text\n\n" + text)

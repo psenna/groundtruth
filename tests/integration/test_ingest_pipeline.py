@@ -726,3 +726,29 @@ class TestPerNoteTagging:
 
         assert job.state is JobState.SUCCEEDED
         assert "companies/Acme Corp.md" in str(client.seen[-1])  # the tag call
+
+
+class TestSurveyPrompt:
+    def test_survey_prompt_lists_existing_note_paths(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        _seed_note(vault, "companies/Old Co.md", "Old.\n")
+
+        client = RecordingClient(_happy_responses())
+        job = _run(pipeline, vault, client, _config())
+
+        assert job.state is JobState.SUCCEEDED
+        prompt = str(client.seen[0][0]["content"])
+        lines = prompt.splitlines()
+        assert "companies/Old Co.md" in lines
+        assert "schema.md" not in lines
+
+    def test_survey_prompt_says_so_for_a_vault_with_no_notes(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        client = RecordingClient(_happy_responses())
+        _run(pipeline, vault, client, _config())
+
+        assert "The vault has no notes yet." in str(client.seen[0][0]["content"])

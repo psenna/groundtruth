@@ -16,7 +16,7 @@ edits.
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
@@ -57,6 +57,10 @@ _SURVEY_INSTRUCTION = (
     "schema.md first, then use ls/grep/read. Report the vault-relative paths of "
     "the relevant notes, or say 'none'.\n\n"
 )
+# Bounds on the note-path list shown to the survey agent; the rest is reported
+# as a count, never dropped silently.
+_SURVEY_MAX_PATHS = 300
+_SURVEY_MAX_LISTING_BYTES = 8 * 1024
 
 
 class _StageFailureError(Exception):
@@ -136,7 +140,7 @@ class IngestPipeline:
             existing = {note.path for note in note_repo.list_notes()}
 
             relevant = self._stage(
-                acc, "retrieval", lambda: self._survey(client, acc, vault, config, text)
+                acc, "retrieval", lambda: self._survey(client, acc, vault, config, text, existing)
             )
             reduced = self._stage(acc, "llm", lambda: self._reduce(client, acc, schema.raw, text))
             pending: PendingWrites = self._organize_and_validate(
@@ -290,11 +294,17 @@ class IngestPipeline:
             raise _StageFailureError("pre-sync", str(exc), rollback=False) from exc
 
     def _survey(
-        self, client: Any, acc: _Accum, vault: Vault, config: VaultConfig, text: str
+        self,
+        client: Any,
+        acc: _Accum,
+        vault: Vault,
+        config: VaultConfig,
+        text: str,
+        existing: set[str],
     ) -> str:
         budget = Budget(BudgetLimits.from_limits(config.limits))
         tools = ReadOnlyTools(vault.vault_dir, budget)
-        outcome = run_agent(client, REDUCE, _SURVEY_INSTRUCTION + text, tools, budget)
+        outcome = run_agent(client, REDUCE, _survey_prompt(text, existing), tools, budget)
         acc.add_usage("survey", outcome.usage)
         if outcome.status is AgentStatus.EXHAUSTED:
             raise _StageFailureError(
@@ -536,6 +546,30 @@ def _tokens_log(acc: _Accum) -> dict[str, dict[str, int]]:
 
 def _stem(path: str) -> str:
     return path.rsplit("/", 1)[-1].removesuffix(".md")
+
+
+def _survey_note_listing(existing: Iterable[str]) -> str:
+    paths = sorted(existing)
+    if not paths:
+        return "The vault has no notes yet."
+    shown: list[str] = []
+    used = 0
+    for path in paths[:_SURVEY_MAX_PATHS]:
+        size = len(path.encode("utf-8")) + 1
+        if used + size > _SURVEY_MAX_LISTING_BYTES:
+            break
+        shown.append(path)
+        used += size
+    lines = [f"The vault has {len(paths)} note(s). Vault-relative paths:", *shown]
+    hidden = len(paths) - len(shown)
+    if hidden:
+        lines.append(f"... and {hidden} more note(s) not listed here; use ls/grep to find them.")
+    return "\n".join(lines)
+
+
+def _survey_prompt(text: str, existing: Iterable[str]) -> str:
+    listing = _survey_note_listing(existing)
+    return _SURVEY_INSTRUCTION + "## Notes in the vault\n\n" + listing + "\n\n## Text\n\n" + text
 
 
 def _note_path_listing(existing: set[str]) -> str:
