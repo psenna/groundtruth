@@ -19,6 +19,10 @@ from .budget import Budget
 #: Returned (not raised) by any tool once the budget is spent.
 BUDGET_EXHAUSTED = "[budget exhausted: no further tool calls permitted]"
 
+#: Longest ``grep`` pattern that is executed. A tool-usability guard, not a §8.2
+#: budget limit: it stops a model from growing one alternation call after call.
+GREP_MAX_PATTERN_CHARS = 200
+
 _MD_GLOB = "*.md"
 
 
@@ -65,6 +69,11 @@ class ReadOnlyTools:
     def grep(self, pattern: str, path: str = ".") -> str:
         if not self._charge():
             return BUDGET_EXHAUSTED
+        if len(pattern) > GREP_MAX_PATTERN_CHARS:
+            return (
+                f"pattern too long ({len(pattern)} chars, max {GREP_MAX_PATTERN_CHARS}): "
+                "search for 1-3 keywords instead of long alternations"
+            )
         try:
             regex = re.compile(pattern)
         except re.error as exc:
@@ -130,8 +139,11 @@ class ReadOnlyTools:
             "function": {
                 "name": "grep",
                 "description": (
-                    "Search note text for a Python regular expression. Returns "
-                    "'<path>:<line>: <text>' matches; truncation is always noted."
+                    "Search note text for a Python regular expression. Use short "
+                    "keyword patterns (1-3 keywords; patterns over "
+                    f"{GREP_MAX_PATTERN_CHARS} characters are refused), not long "
+                    "alternations. Returns '<path>:<line>: <text>' matches; "
+                    "truncation is always noted."
                 ),
                 "parameters": {
                     "type": "object",
@@ -176,4 +188,4 @@ _DISPATCH: dict[str, Callable[[ReadOnlyTools, dict[str, Any]], str]] = {
 }
 
 
-__all__ = ["BUDGET_EXHAUSTED", "ReadOnlyTools"]
+__all__ = ["BUDGET_EXHAUSTED", "GREP_MAX_PATTERN_CHARS", "ReadOnlyTools"]

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from groundtruth.retrieval.budget import Budget, BudgetLimits
-from groundtruth.retrieval.tools import BUDGET_EXHAUSTED, ReadOnlyTools
+from groundtruth.retrieval.tools import BUDGET_EXHAUSTED, GREP_MAX_PATTERN_CHARS, ReadOnlyTools
 from groundtruth.storage.paths import UnsafePathError
 
 pytestmark = pytest.mark.integration
@@ -77,6 +77,38 @@ class TestGrep:
         out = _tools(vault, grep_max_bytes=80).grep("match")
         assert len(out.encode()) < 400
         assert "truncat" in out.lower()
+
+    def test_pattern_at_the_limit_still_runs(self, vault: Path) -> None:
+        pattern = "founded" + "x?" * ((GREP_MAX_PATTERN_CHARS - len("founded")) // 2)
+        assert len(pattern) <= GREP_MAX_PATTERN_CHARS
+        pattern = pattern.ljust(GREP_MAX_PATTERN_CHARS, "?")
+        assert len(pattern) == GREP_MAX_PATTERN_CHARS
+        assert "founded in 1996" in _tools(vault).grep(pattern)
+
+    def test_pattern_over_the_limit_is_refused_with_guidance(self, vault: Path) -> None:
+        pattern = "founded" + "?" * (GREP_MAX_PATTERN_CHARS + 1 - len("founded"))
+        assert len(pattern) == GREP_MAX_PATTERN_CHARS + 1
+        out = _tools(vault).grep(pattern)
+        assert out == (
+            f"pattern too long ({GREP_MAX_PATTERN_CHARS + 1} chars, max "
+            f"{GREP_MAX_PATTERN_CHARS}): search for 1-3 keywords instead of long alternations"
+        )
+        assert "founded in 1996" not in out
+
+    def test_refusal_consumes_one_tool_call(self, vault: Path) -> None:
+        tools = _tools(vault, max_tool_calls=2)
+        tools.grep("a" * (GREP_MAX_PATTERN_CHARS + 1))
+        assert tools.budget.tool_calls == 1
+        tools.grep("a" * (GREP_MAX_PATTERN_CHARS + 1))
+        assert tools.budget.tool_calls == 2
+        assert tools.grep("a" * (GREP_MAX_PATTERN_CHARS + 1)) == BUDGET_EXHAUSTED
+        assert tools.budget.tool_calls == 2
+
+    def test_schema_description_asks_for_short_keyword_patterns(self) -> None:
+        grep = next(t for t in ReadOnlyTools.TOOL_SCHEMAS if t["function"]["name"] == "grep")
+        description = grep["function"]["description"]
+        assert "short keyword" in description
+        assert str(GREP_MAX_PATTERN_CHARS) in description
 
     def test_traversal_is_refused(self, vault: Path) -> None:
         with pytest.raises(UnsafePathError):
