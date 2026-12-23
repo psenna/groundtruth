@@ -49,7 +49,8 @@ class Services:
     cli_config: Path | None = None
     environ: Mapping[str, str] = field(default_factory=lambda: dict(os.environ))
     client_override: Any = None  # a stand-in LLM client for tests
-    #: LLM prompt/response logging to <state-dir>/llm/<job-id>.jsonl. Off by default (§12.4).
+    #: LLM prompt/response logging to <state-dir>/llm/<job-id>.jsonl (ingest jobs) and
+    #: <state-dir>/llm/query-<id>.jsonl (queries). Off by default (§12.4).
     llm_logging: bool = False
     #: HTTP timeout (seconds) for every LLM call — see GlobalConfig.llm_timeout_s.
     llm_timeout_s: float = 60.0
@@ -113,7 +114,10 @@ class Services:
         client = self.client_override or LLMClient(
             config.models, environ=self.environ, timeout=self.llm_timeout_s
         )
-        outcome = recover(vault, question, client, limits=config.limits)
+        query_id = f"query-{uuid.uuid4().hex}"
+        if self.llm_logging:
+            client = LoggingLLMClient(client, LLMCallLog(self.state_dir, enabled=True), query_id)
+        outcome = recover(vault, question, client, limits=config.limits, query_id=query_id)
         usage = {"answer": TokenCounts.from_usage(outcome.usage)}
 
         if outcome.status is AgentStatus.EXHAUSTED:

@@ -138,6 +138,8 @@ config:
     # bearer_token_env: GT_BEARER_TOKEN   # required when auth: bearer
   state_dir: /var/lib/groundtruth
   job_retention_days: 7
+  # -- Log full LLM prompts/responses to <state_dir>/llm/ for ingest jobs AND queries
+  # (query-<id>.jsonl). They contain vault content and questions: keep off unless debugging.
   llm_logging: false
   # -- HTTP timeout (seconds) for every LLM call. Raise it well above the 60s
   # default for a large local model — prompt processing of a big context can
