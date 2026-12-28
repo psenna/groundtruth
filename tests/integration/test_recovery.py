@@ -66,6 +66,19 @@ def _assert_vault_unchanged(vault: Vault, before: str) -> None:
 
 
 class TestRecovery:
+    def test_repeated_empty_greps_tell_the_agent_the_vault_has_no_answer(
+        self, vault: Vault
+    ) -> None:
+        client = ScriptedClient(
+            [_grep("zzz1"), _grep("zzz2"), _grep("zzz3"), _answer("The vault does not contain it.")]
+        )
+
+        recover(vault, "q", client)
+
+        last_tool_result = str(client.calls[3][-1]["content"])
+        assert last_tool_result.startswith("(no matches)")
+        assert "does not contain the answer" in last_tool_result
+
     def test_schema_is_in_the_first_prompt_before_any_tool_call(self, vault: Vault) -> None:
         before = _vault_digest(vault.vault_dir)
         client = ScriptedClient(

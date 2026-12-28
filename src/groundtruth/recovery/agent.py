@@ -39,6 +39,12 @@ knowledge: if the vault does not contain the answer, say so plainly.
 {question}
 """
 
+# Appended to ``(no matches)`` after several empty greps in a row (see ReadOnlyTools).
+_STOP_HINT = (
+    "Several searches in a row found nothing. If the vault has no note about this "
+    "question, stop searching and reply that the vault does not contain the answer."
+)
+
 
 def recover(
     vault: Vault,
@@ -57,7 +63,7 @@ def recover(
     """
     schema = load_schema(vault.vault_dir)
     budget = Budget(BudgetLimits.from_limits(limits) if limits is not None else BudgetLimits())
-    tools = ReadOnlyTools(vault.vault_dir, budget)
+    tools = ReadOnlyTools(vault.vault_dir, budget, stop_hint=_STOP_HINT)
     prompt = _RECOVERY_PROMPT.format(schema_md=schema.raw, question=question)
     outcome = run_agent(client, "answer", prompt, tools, budget)
     # A cost-accounting log line, not a vault write — invariant 1 holds (§8.1).

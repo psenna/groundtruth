@@ -23,15 +23,26 @@ BUDGET_EXHAUSTED = "[budget exhausted: no further tool calls permitted]"
 #: budget limit: it stops a model from growing one alternation call after call.
 GREP_MAX_PATTERN_CHARS = 200
 
+#: Consecutive empty ``grep`` results after which the caller's hint is appended.
+NO_MATCH_STREAK_FOR_HINT = 3
+
 _MD_GLOB = "*.md"
 
 
 class ReadOnlyTools:
     """A read-only view of one vault, metered by a :class:`Budget`."""
 
-    def __init__(self, vault_root: Path | str, budget: Budget) -> None:
+    def __init__(
+        self,
+        vault_root: Path | str,
+        budget: Budget,
+        *,
+        stop_hint: str | None = None,
+    ) -> None:
         self._root = Path(vault_root).resolve()
         self.budget = budget
+        self._stop_hint = stop_hint
+        self._empty_streak = 0
 
     @property
     def schemas(self) -> list[dict[str, Any]]:
@@ -87,6 +98,7 @@ class ReadOnlyTools:
                 if regex.search(line):
                     raw_matches.append(f"{rel}:{lineno}: {line}")
 
+        self._empty_streak = 0 if raw_matches else self._empty_streak + 1
         clamped = self.budget.clamp_matches(raw_matches)
         body = "\n".join(clamped.value) if clamped.value else "(no matches)"
         bounded = self.budget.clamp_grep_output(body)
@@ -98,6 +110,8 @@ class ReadOnlyTools:
             notes.append("output truncated at grep_max_bytes")
         if notes:
             text += "\n... [truncated: " + "; ".join(notes) + "]"
+        if self._empty_streak >= NO_MATCH_STREAK_FOR_HINT and self._stop_hint:
+            text += "\n" + self._stop_hint
         return text
 
     def read(self, path: str) -> str:
@@ -188,4 +202,9 @@ _DISPATCH: dict[str, Callable[[ReadOnlyTools, dict[str, Any]], str]] = {
 }
 
 
-__all__ = ["BUDGET_EXHAUSTED", "GREP_MAX_PATTERN_CHARS", "ReadOnlyTools"]
+__all__ = [
+    "BUDGET_EXHAUSTED",
+    "GREP_MAX_PATTERN_CHARS",
+    "NO_MATCH_STREAK_FOR_HINT",
+    "ReadOnlyTools",
+]

@@ -752,3 +752,17 @@ class TestSurveyPrompt:
         _run(pipeline, vault, client, _config())
 
         assert "The vault has no notes yet." in str(client.seen[0][0]["content"])
+
+    def test_survey_tells_the_agent_to_answer_none_after_repeated_empty_greps(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        empty = [_tool("grep", {"pattern": f"zzz{i}"}) for i in range(3)]
+        client = RecordingClient([*empty, *_happy_responses()])
+
+        job = _run(pipeline, vault, client, _config())
+
+        assert job.state is JobState.SUCCEEDED
+        last_tool_result = str(client.seen[3][-1]["content"])
+        assert last_tool_result.startswith("(no matches)")
+        assert "answer 'none'" in last_tool_result
