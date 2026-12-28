@@ -66,9 +66,21 @@ class TestNotePathListing:
     def test_sorted_bulleted_and_capped(self) -> None:
         listing = _note_path_listing({f"f/{i:04d}.md" for i in range(1200)})
         lines = listing.splitlines()
-        assert len(lines) == 1000
+        assert len(lines) == 1001
         assert lines[0] == "- f/0000.md"
-        assert lines == sorted(lines)
+        assert lines[:1000] == sorted(lines[:1000])
+
+    def test_cut_listing_says_how_many_notes_are_not_shown(self) -> None:
+        listing = _note_path_listing({f"f/{i:04d}.md" for i in range(1200)})
+        last = listing.splitlines()[-1]
+        assert "200" in last
+        assert "not shown" in last
+        assert "listed" in last
+
+    def test_listing_at_the_cap_has_no_notice(self) -> None:
+        listing = _note_path_listing({f"f/{i:04d}.md" for i in range(1000)})
+        assert len(listing.splitlines()) == 1000
+        assert "not shown" not in listing
 
 
 class TestSurveyPrompt:

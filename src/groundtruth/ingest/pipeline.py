@@ -82,6 +82,7 @@ _SURVEY_MAX_PATHS = 300
 _SURVEY_MAX_LISTING_BYTES = 8 * 1024
 # Existing notes whose current text the organize step is shown (an update replaces
 # the whole body, so the model must see what it would replace; §7.5).
+_ORGANIZE_MAX_PATHS = 1000
 _ORGANIZE_MAX_NOTES = 5
 _ORGANIZE_MAX_NOTE_CHARS = 8000
 
@@ -633,7 +634,15 @@ def _note_texts_for_organize(vault_dir: Path | str, existing: set[str], survey_t
 def _note_path_listing(existing: set[str]) -> str:
     if not existing:
         return "(the vault has no notes yet)"
-    return "\n".join(f"- {p}" for p in sorted(existing)[:1000])
+    paths = sorted(existing)
+    lines = [f"- {p}" for p in paths[:_ORGANIZE_MAX_PATHS]]
+    hidden = len(paths) - len(lines)
+    if hidden:
+        lines.append(
+            f"... and {hidden} more note(s) not shown here. They exist, but a link may "
+            "only point at a path listed above or at a note you create in this batch."
+        )
+    return "\n".join(lines)
 
 
 def _stamp(note: PendingNote, tags: list[str], sha: str, today: date) -> PendingNote:
