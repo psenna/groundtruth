@@ -1,0 +1,1922 @@
+[
+ {
+  "id": "W1-01",
+  "wave": 1,
+  "file": "service-booking.md",
+  "title": "The booking service",
+  "kind": "service-overview",
+  "size": "l",
+  "brief": "Overview of the booking service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The booking service is owned by the Bookings team, led by Ana Ribeiro",
+   "It is written in Kotlin and stores data in PostgreSQL 15",
+   "It listens on port 8081",
+   "Availability SLO is 99.9%; p95 latency target is 300 ms",
+   "Free cancellation is allowed up to 24 hours before departure",
+   "Idempotency keys are valid for 24 hours",
+   "Booking states are DRAFT, CONFIRMED, IN_TRANSIT, DELIVERED, CANCELLED",
+   "Peak load is 220 booking requests per second during the Monday morning rush",
+   "The service publishes harbor.booking.confirmed when a booking is confirmed"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-02",
+  "wave": 1,
+  "file": "service-pricing.md",
+  "title": "The pricing service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the pricing service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The pricing service is owned by the Pricing team, led by Tomas Weber",
+   "It is written in Go and stores data in Redis and PostgreSQL 15",
+   "It listens on port 8082",
+   "Availability SLO is 99.95%; p95 latency target is 120 ms",
+   "Quotes are computed from a base rate plus a fuel surcharge of 8.5%",
+   "Rate tables are reloaded every night at 03:30 UTC"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-03",
+  "wave": 1,
+  "file": "service-tracking.md",
+  "title": "The tracking service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the tracking service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The tracking service is owned by the Tracking team, led by Priya Nair",
+   "It is written in Go and stores data in TimescaleDB",
+   "It listens on port 8083",
+   "Availability SLO is 99.9%; p95 latency target is 200 ms",
+   "Vessel positions arrive from carriers about every 60 seconds",
+   "Raw position data is kept for 90 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-04",
+  "wave": 1,
+  "file": "service-billing.md",
+  "title": "The billing service",
+  "kind": "service-overview",
+  "size": "l",
+  "brief": "Overview of the billing service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The billing service is owned by the Billing team, led by Marcus Osei",
+   "It is written in Java and stores data in PostgreSQL 15",
+   "It listens on port 8084",
+   "Availability SLO is 99.99%; p95 latency target is 500 ms",
+   "Invoices are generated on the 1st of each month at 04:00 UTC",
+   "Payment retries happen 3 times, 24 hours apart",
+   "The billing database is never written to by another service",
+   "Customer-facing SLA credit is 10% of the monthly fee per missed 99.9% month"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-05",
+  "wave": 1,
+  "file": "service-notifications.md",
+  "title": "The notifications service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the notifications service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The notifications service is owned by the Messaging team, led by Lucia Fernandes",
+   "It is written in Node.js and stores data in Redis",
+   "It listens on port 8085",
+   "Availability SLO is 99.5%; p95 latency target is 800 ms",
+   "Email is sent through the provider Sendwave",
+   "SMS messages are limited to 160 characters per segment",
+   "Messages that fail are retried up to 5 times with exponential backoff"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-06",
+  "wave": 1,
+  "file": "service-identity.md",
+  "title": "The identity service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the identity service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The identity service is owned by the Identity team, led by Jonas Eriksen",
+   "It is written in Kotlin and stores data in PostgreSQL 15",
+   "It listens on port 8086",
+   "Availability SLO is 99.99%; p95 latency target is 150 ms",
+   "Access tokens are valid for 15 minutes",
+   "Refresh tokens are valid for 30 days",
+   "Multi-factor authentication is mandatory for staff accounts"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-07",
+  "wave": 1,
+  "file": "service-search.md",
+  "title": "The search service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the search service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The search service is owned by the Discovery team, led by Mei Tanaka",
+   "It is written in Python and stores data in OpenSearch",
+   "It listens on port 8087",
+   "Availability SLO is 99.5%; p95 latency target is 400 ms",
+   "The search index is refreshed every 5 minutes",
+   "The index holds about 4 million shipment records"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-08",
+  "wave": 1,
+  "file": "service-partner-gateway.md",
+  "title": "The partner-gateway service",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Overview of the partner-gateway service: purpose, responsibilities, how it fits in Harbor, dependencies on other services, deployment, and who owns it.",
+  "anchors": [
+   "The partner-gateway service is owned by the Integrations team, led by Hassan Qureshi",
+   "It is written in Go and stores data in PostgreSQL 15",
+   "It listens on port 8088",
+   "Availability SLO is 99.9%; p95 latency target is 600 ms",
+   "Partners authenticate with signed API keys",
+   "The gateway has 41 active partner integrations"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-09",
+  "wave": 1,
+  "file": "glossary-freight-terms.md",
+  "title": "Glossary of freight terms",
+  "kind": "glossary",
+  "size": "s",
+  "brief": "Short glossary of freight and Harbor terms.",
+  "anchors": [
+   "TEU stands for twenty-foot equivalent unit; a 40-foot container is 2 TEU",
+   "BOL stands for bill of lading, the carrier's receipt for the cargo",
+   "Demurrage is the fee charged when a container stays at the port beyond the free period",
+   "A consignee is the party that receives the goods"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-10",
+  "wave": 1,
+  "file": "booking-lifecycle.md",
+  "title": "Booking lifecycle",
+  "kind": "glossary",
+  "size": "m",
+  "brief": "How a booking moves through its states and what triggers each transition.",
+  "anchors": [
+   "Booking states are DRAFT, CONFIRMED, IN_TRANSIT, DELIVERED, CANCELLED",
+   "A DRAFT booking expires after 72 hours without confirmation",
+   "Only a CONFIRMED booking can be cancelled by the customer",
+   "Free cancellation is allowed up to 24 hours before departure"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-11",
+  "wave": 1,
+  "file": "pricing-concepts.md",
+  "title": "Pricing concepts",
+  "kind": "glossary",
+  "size": "s",
+  "brief": "Explains how a quote is built.",
+  "anchors": [
+   "A quote is a base rate plus surcharges",
+   "The fuel surcharge is 8.5% of the base rate",
+   "The peak-season surcharge is a flat 120 euros per TEU from 1 October to 15 December"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-12",
+  "wave": 1,
+  "file": "customer-personas.md",
+  "title": "Customer personas",
+  "kind": "glossary",
+  "size": "s",
+  "brief": "The four customer types Harbor serves.",
+  "anchors": [
+   "The four personas are Shipper, Freight Forwarder, Carrier and Partner Integrator",
+   "Freight Forwarders make 58% of bookings"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-13",
+  "wave": 1,
+  "file": "onboarding-checklist.md",
+  "title": "Developer onboarding checklist",
+  "kind": "onboarding",
+  "size": "m",
+  "brief": "What a new engineer does in the first two weeks.",
+  "anchors": [
+   "Laptop and accounts are ready on day 1; production access is requested only after week 2",
+   "The first pull request should be merged within the first 5 working days",
+   "Every new engineer is assigned an onboarding buddy for 4 weeks",
+   "New engineers shadow one on-call shift before joining the rotation"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-14",
+  "wave": 1,
+  "file": "local-environment-setup.md",
+  "title": "Local environment setup",
+  "kind": "onboarding",
+  "size": "m",
+  "brief": "How to run Harbor services locally.",
+  "anchors": [
+   "Run `make dev` in harbor-platform to start the local stack with Docker Compose",
+   "The local stack needs 12 GB of free memory",
+   "Local services use ports 8081 to 8088, the same as their service port",
+   "The local database password is not a secret and is set in the compose file"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-15",
+  "wave": 1,
+  "file": "git-workflow-and-review.md",
+  "title": "Git workflow and code review",
+  "kind": "onboarding",
+  "size": "s",
+  "brief": "Branching and review rules.",
+  "anchors": [
+   "Pull requests to billing and identity need two approvals; all others need one",
+   "Branches are named <team>/<ticket>-<slug>",
+   "Commits are squashed on merge"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-16",
+  "wave": 1,
+  "file": "engineering-handbook-index.md",
+  "title": "Engineering handbook index",
+  "kind": "onboarding",
+  "size": "s",
+  "brief": "Entry page that lists where to find things.",
+  "anchors": [
+   "The handbook has sections for services, runbooks, ADRs, incidents and releases",
+   "Questions go to the #harbor-eng channel"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-17",
+  "wave": 1,
+  "file": "team-structure.md",
+  "title": "Team structure and ownership",
+  "kind": "team-process",
+  "size": "m",
+  "brief": "The eight teams and what they own.",
+  "anchors": [
+   "Engineering has 64 people in 8 teams, one per service",
+   "Each service lives in a repository named harbor-<service>",
+   "The Integrations team owns partner-gateway and the partner onboarding process"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-18",
+  "wave": 1,
+  "file": "on-call-policy.md",
+  "title": "On-call policy",
+  "kind": "team-process",
+  "size": "m",
+  "brief": "How on-call works.",
+  "anchors": [
+   "The rotation is weekly and the handoff is on Monday at 10:00 UTC",
+   "A page must be acknowledged within 5 minutes",
+   "Each team has a primary and a secondary on-call engineer",
+   "On-call engineers get a day off in lieu after a night page"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-19",
+  "wave": 1,
+  "file": "release-process.md",
+  "title": "Release process",
+  "kind": "team-process",
+  "size": "m",
+  "brief": "How changes reach production.",
+  "anchors": [
+   "Releases go out on a release train every second Thursday",
+   "The code freeze for a train starts the Wednesday before at 18:00 UTC",
+   "A release can be rolled back by redeploying the previous tag; this takes about 6 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-20",
+  "wave": 1,
+  "file": "incident-severity-levels.md",
+  "title": "Incident severity levels",
+  "kind": "team-process",
+  "size": "s",
+  "brief": "Definitions of SEV1-3.",
+  "anchors": [
+   "SEV1 is a customer-facing outage, SEV2 is degraded service, SEV3 is minor",
+   "During a SEV1 the incident lead posts a status update every 30 minutes",
+   "A postmortem is due within 5 working days of a SEV1 or SEV2"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-21",
+  "wave": 1,
+  "file": "security-baseline.md",
+  "title": "Security baseline",
+  "kind": "team-process",
+  "size": "m",
+  "brief": "Baseline security rules.",
+  "anchors": [
+   "Secrets are stored in Vaultline and never in repositories",
+   "Access to production needs a ticket and expires after 8 hours",
+   "Multi-factor authentication is mandatory for all staff",
+   "Dependencies are scanned on every build in Assembly"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-22",
+  "wave": 1,
+  "file": "adr-001-postgresql.md",
+  "title": "ADR-001: PostgreSQL as the default datastore",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision record.",
+  "anchors": [
+   "Status accepted",
+   "PostgreSQL 15 is the default datastore for services that need relational data",
+   "Alternatives considered were MySQL and MongoDB"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-23",
+  "wave": 1,
+  "file": "adr-002-event-bus.md",
+  "title": "ADR-002: Harbor Bus on NATS JetStream",
+  "kind": "adr",
+  "size": "m",
+  "brief": "Decision record.",
+  "anchors": [
+   "Status accepted",
+   "Harbor Bus is built on NATS JetStream",
+   "Topics are named harbor.<service>.<event>",
+   "Messages are retained for 7 days",
+   "Kafka was rejected because of the operational cost of running it"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-24",
+  "wave": 1,
+  "file": "adr-003-grpc-rest.md",
+  "title": "ADR-003: gRPC internally, REST externally",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision record.",
+  "anchors": [
+   "Status accepted",
+   "Internal service calls use gRPC; external APIs use REST with JSON",
+   "Public API versions are expressed in the URL path, for example /v1/"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-25",
+  "wave": 1,
+  "file": "adr-004-email-provider.md",
+  "title": "ADR-004: Sendwave as the email provider",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision record.",
+  "anchors": [
+   "Status accepted",
+   "Email is sent through Sendwave",
+   "Sendwave was chosen for its EU data residency",
+   "The contract renews every 12 months"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-26",
+  "wave": 1,
+  "file": "adr-005-polyrepo.md",
+  "title": "ADR-005: One repository per service",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision record.",
+  "anchors": [
+   "Status accepted",
+   "Each service lives in its own repository named harbor-<service>",
+   "A shared library repository, harbor-libs, holds common code",
+   "A monorepo was rejected because of long CI times"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-27",
+  "wave": 1,
+  "file": "runbook-booking-error-rate.md",
+  "title": "Runbook: booking high error rate",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Steps when booking errors spike.",
+  "anchors": [
+   "Alert fires when the booking 5xx rate is above 2% for 5 minutes",
+   "First step is to check the booking dashboard in Lighthouse",
+   "If the last deploy is under 30 minutes old, roll it back first",
+   "Escalate to the Bookings team lead if not resolved in 20 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-28",
+  "wave": 1,
+  "file": "runbook-postgres-failover.md",
+  "title": "Runbook: PostgreSQL failover",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "How to fail over a PostgreSQL primary.",
+  "anchors": [
+   "Failover is done with the command `harborctl db failover <service>`",
+   "Replication lag must be below 5 seconds before failing over",
+   "Nightly full backups run at 02:00 UTC and are retained 35 days",
+   "After failover, update the connection alias within 10 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-29",
+  "wave": 1,
+  "file": "runbook-bus-consumer-lag.md",
+  "title": "Runbook: Harbor Bus consumer lag",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "What to do when consumers fall behind.",
+  "anchors": [
+   "Alert fires when lag exceeds 10000 messages for 10 minutes",
+   "Scale consumers with `harborctl bus scale <consumer> <n>`",
+   "A dead-letter stream called harbor.dlq collects messages that fail 5 times"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W1-30",
+  "wave": 1,
+  "file": "runbook-certificate-renewal.md",
+  "title": "Runbook: certificate renewal",
+  "kind": "runbook",
+  "size": "s",
+  "brief": "TLS certificate renewal.",
+  "anchors": [
+   "Certificates are renewed automatically 30 days before expiry",
+   "If renewal fails, an alert goes to the Platform on-call",
+   "Certificates are issued for 90 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-01",
+  "wave": 2,
+  "file": "runbook-pricing.md",
+  "title": "Runbook: pricing cache stampede",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Symptom is p95 latency above 1 second on /v1/quotes",
+   "The cache TTL is 60 seconds",
+   "Warm the cache with `harborctl pricing warm`; it takes about 4 minutes",
+   "Do not restart all pricing pods at once"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-02",
+  "wave": 2,
+  "file": "runbook-tracking.md",
+  "title": "Runbook: tracking ingest backlog",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Alert fires when the ingest queue is older than 15 minutes",
+   "Scale ingest workers with `harborctl tracking scale-ingest <n>`",
+   "Carrier feeds are replayed from a 24-hour buffer"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-03",
+  "wave": 2,
+  "file": "runbook-billing.md",
+  "title": "Runbook: billing reconciliation mismatch",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Reconciliation runs daily at 05:00 UTC",
+   "A mismatch above 0.01% blocks invoice generation",
+   "Finance must approve any manual correction"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-04",
+  "wave": 2,
+  "file": "runbook-notifications.md",
+  "title": "Runbook: notification delivery failure",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Check provider status first, then the harbor.notifications.failed topic",
+   "Failed messages are retried up to 5 times",
+   "After the retries a message goes to harbor.dlq"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-05",
+  "wave": 2,
+  "file": "runbook-identity.md",
+  "title": "Runbook: identity login failures",
+  "kind": "runbook",
+  "size": "s",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Alert fires when login failures exceed 8% for 5 minutes",
+   "Check the signing key rotation job before anything else",
+   "Never disable multi-factor authentication to restore logins"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-06",
+  "wave": 2,
+  "file": "runbook-search.md",
+  "title": "Runbook: search index rebuild",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "A full rebuild takes about 2 hours for 4 million records",
+   "Rebuild into a new index and switch the alias; never rebuild in place",
+   "The index is refreshed every 5 minutes in normal operation"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-07",
+  "wave": 2,
+  "file": "runbook-partner-gateway.md",
+  "title": "Runbook: partner rate-limit complaints",
+  "kind": "runbook",
+  "size": "s",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "The rate limit is 100 requests per minute per partner",
+   "Partners get HTTP 429 with a Retry-After header",
+   "Limit increases need approval from the Integrations lead"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-08",
+  "wave": 2,
+  "file": "runbook-timeseries.md",
+  "title": "Runbook: disk pressure on the time-series database",
+  "kind": "runbook",
+  "size": "s",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Alert fires at 80% disk usage",
+   "Compression runs nightly at 01:00 UTC",
+   "Never delete chunks manually; use `harborctl tracking drop-chunks`"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-09",
+  "wave": 2,
+  "file": "api-booking.md",
+  "title": "booking API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "POST /v1/bookings creates a booking and requires an Idempotency-Key header",
+   "GET /v1/bookings/{id} returns the booking",
+   "Page size defaults to 50 and is at most 200",
+   "Error code BOOKING_WINDOW_CLOSED means the free cancellation window has passed"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-10",
+  "wave": 2,
+  "file": "api-pricing.md",
+  "title": "pricing API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "POST /v1/quotes returns a quote valid for 15 minutes",
+   "Quotes are priced in euros and US dollars",
+   "Error code RATE_NOT_FOUND means no rate exists for the lane"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-11",
+  "wave": 2,
+  "file": "api-tracking.md",
+  "title": "tracking API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "GET /v1/shipments/{id}/events returns tracking events",
+   "Webhooks are signed with HMAC-SHA256",
+   "Events are returned newest first"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-12",
+  "wave": 2,
+  "file": "api-billing.md",
+  "title": "billing API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "GET /v1/invoices lists invoices for a customer",
+   "Invoices are PDF or JSON",
+   "Refunds are created with POST /v1/refunds and are idempotent"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-13",
+  "wave": 2,
+  "file": "api-identity.md",
+  "title": "identity API reference",
+  "kind": "api",
+  "size": "l",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "POST /v1/token issues an access token",
+   "Tokens are signed with RS256",
+   "OAuth 2.0 client-credentials flow is used for machine clients",
+   "Access tokens are valid for 15 minutes",
+   "Refresh tokens are valid for 30 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-14",
+  "wave": 2,
+  "file": "api-search.md",
+  "title": "search API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "GET /v1/search takes a q parameter and a filter parameter",
+   "Results are paginated with a cursor, 25 per page",
+   "Free-text search covers shipment reference, consignee and port"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-15",
+  "wave": 2,
+  "file": "api-partner-gateway.md",
+  "title": "partner-gateway API reference",
+  "kind": "api",
+  "size": "l",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "Partners authenticate with signed API keys in the X-Harbor-Key header",
+   "The rate limit is 100 requests per minute per partner",
+   "POST /v1/partner/bookings creates a booking on behalf of a partner",
+   "Sandbox base URL is sandbox.api.meridian-freight.example"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-16",
+  "wave": 2,
+  "file": "api-notifications.md",
+  "title": "notifications API reference",
+  "kind": "api",
+  "size": "m",
+  "brief": "REST API reference for the service.",
+  "anchors": [
+   "POST /v1/notifications sends a message",
+   "Channels are email, sms and push",
+   "Message templates are versioned and referenced by id"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-17",
+  "wave": 2,
+  "file": "adr-006-idempotency.md",
+  "title": "ADR-006: Idempotency keys for booking creation",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Booking creation requires an Idempotency-Key header",
+   "Keys are valid for 24 hours",
+   "A repeated key returns the original response"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-18",
+  "wave": 2,
+  "file": "adr-007-pricing-cache-ttl.md",
+  "title": "ADR-007: Pricing cache TTL",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Pricing quotes are cached in Redis for 60 seconds",
+   "A longer TTL was rejected because rate changes would be visible too late"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-19",
+  "wave": 2,
+  "file": "adr-008-tracking-storage.md",
+  "title": "ADR-008: TimescaleDB for tracking",
+  "kind": "adr",
+  "size": "m",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Tracking events are stored in TimescaleDB",
+   "Raw data is retained for 90 days",
+   "Hourly aggregates are kept for 5 years"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-20",
+  "wave": 2,
+  "file": "adr-009-search-opensearch.md",
+  "title": "ADR-009: OpenSearch for search",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Search runs on OpenSearch with 3 data nodes",
+   "The index is refreshed every 5 minutes",
+   "Elasticsearch licensing was the reason not to use it"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-21",
+  "wave": 2,
+  "file": "meeting-w2-1.md",
+  "title": "Architecture sync, 12 March",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Attendees included Ana Ribeiro, Tomas Weber and Priya Nair",
+   "Decision: adopt idempotency keys for booking creation",
+   "Action: Ana Ribeiro to write ADR-006 by 19 March"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-22",
+  "wave": 2,
+  "file": "meeting-w2-2.md",
+  "title": "Architecture sync, 26 March",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: pricing cache TTL stays at 60 seconds for now",
+   "Action: Tomas Weber to measure cache hit rate, due 9 April",
+   "The hit rate target is 92%"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-23",
+  "wave": 2,
+  "file": "meeting-w2-3.md",
+  "title": "Platform weekly, 4 April",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Harbor Bus storage reached 61% of capacity",
+   "Action: Platform team to add 2 nodes by 18 April"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-24",
+  "wave": 2,
+  "file": "meeting-w2-4.md",
+  "title": "Security review, 16 April",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: rotate signing keys every 90 days",
+   "Action: Jonas Eriksen to automate rotation by 30 April",
+   "Two medium findings were open from the last audit"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-25",
+  "wave": 2,
+  "file": "meeting-w2-5.md",
+  "title": "Product and engineering sync, 30 April",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Partner demand for higher rate limits was raised by Hassan Qureshi",
+   "Decision: revisit the 100 requests per minute limit next quarter",
+   "Booking volume grew 14% month over month"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-26",
+  "wave": 2,
+  "file": "meeting-w2-6.md",
+  "title": "Quarterly planning, 14 May",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Three goals for the quarter: reduce booking latency, finish the search rebuild, onboard 10 new partners",
+   "Headcount plan is 8 hires",
+   "The planning budget for cloud was approved at 1.2 million euros per year"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-27",
+  "wave": 2,
+  "file": "incident-101.md",
+  "title": "INC-101 pricing cache stampede",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV2 lasting 47 minutes",
+   "Root cause: all pricing pods restarted at once and emptied the 60-second cache",
+   "Action: add a cache warm-up step; owner Tomas Weber"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-28",
+  "wave": 2,
+  "file": "incident-102.md",
+  "title": "INC-102 billing double charge",
+  "kind": "incident",
+  "size": "l",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV1 lasting 2 hours 10 minutes",
+   "212 customers were charged twice",
+   "Root cause: a payment retry ran while the first attempt was still pending",
+   "Refunds were completed within 3 working days",
+   "Action: add an idempotency check to payment retries; owner Marcus Osei"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-29",
+  "wave": 2,
+  "file": "incident-103.md",
+  "title": "INC-103 tracking delay",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV3 lasting 90 minutes",
+   "A carrier feed sent duplicate events",
+   "Root cause: no de-duplication on carrier id and timestamp"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W2-30",
+  "wave": 2,
+  "file": "incident-104.md",
+  "title": "INC-104 identity outage",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV1 lasting 23 minutes",
+   "Root cause: an expired signing key",
+   "Action: rotate signing keys automatically; owner Jonas Eriksen"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-01",
+  "wave": 3,
+  "file": "release-notes-2.4.md",
+  "title": "Release notes 2.4",
+  "kind": "release-notes",
+  "size": "s",
+  "brief": "Monthly release notes for version 2.4 (February).",
+  "anchors": [
+   "Version 2.4 added multi-currency invoices to billing",
+   "Search got a filter for destination port"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-02",
+  "wave": 3,
+  "file": "release-notes-2.5.md",
+  "title": "Release notes 2.5",
+  "kind": "release-notes",
+  "size": "m",
+  "brief": "Monthly release notes for version 2.5 (March).",
+  "anchors": [
+   "Version 2.5 introduced idempotency keys for booking creation",
+   "Pricing quotes now include a 15-minute validity window"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-03",
+  "wave": 3,
+  "file": "release-notes-2.6.md",
+  "title": "Release notes 2.6",
+  "kind": "release-notes",
+  "size": "s",
+  "brief": "Monthly release notes for version 2.6 (April).",
+  "anchors": [
+   "Version 2.6 moved identity signing keys to automatic rotation every 90 days",
+   "Tracking webhooks gained HMAC-SHA256 signatures"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-04",
+  "wave": 3,
+  "file": "release-notes-2.7.md",
+  "title": "Release notes 2.7",
+  "kind": "release-notes",
+  "size": "m",
+  "brief": "Monthly release notes for version 2.7 (May).",
+  "anchors": [
+   "Version 2.7 tightened the booking p95 latency target to 250 ms",
+   "The booking p95 latency target was 300 ms before this release"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-05",
+  "wave": 3,
+  "file": "release-notes-2.8.md",
+  "title": "Release notes 2.8",
+  "kind": "release-notes",
+  "size": "s",
+  "brief": "Monthly release notes for version 2.8 (June).",
+  "anchors": [
+   "Version 2.8 replaced Sendwave with Postline as the email provider",
+   "SMS segments stay at 160 characters"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-06",
+  "wave": 3,
+  "file": "release-notes-2.9.md",
+  "title": "Release notes 2.9",
+  "kind": "release-notes",
+  "size": "m",
+  "brief": "Monthly release notes for version 2.9 (July).",
+  "anchors": [
+   "Version 2.9 raised the partner rate limit to 300 requests per minute per partner",
+   "Access tokens now last 10 minutes instead of 15"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-07",
+  "wave": 3,
+  "file": "adr-010-postline.md",
+  "title": "ADR-010: Postline replaces Sendwave",
+  "kind": "adr",
+  "size": "m",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted; supersedes ADR-004",
+   "Email is now sent through Postline",
+   "Reason: Postline delivers 99.9% of mail within 60 seconds versus 97% for Sendwave",
+   "Migration finished on 21 June"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-08",
+  "wave": 3,
+  "file": "adr-011-token-lifetime.md",
+  "title": "ADR-011: Shorter access tokens",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Access tokens are valid for 10 minutes",
+   "Refresh tokens remain valid for 30 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-09",
+  "wave": 3,
+  "file": "adr-012-cancellation-window.md",
+  "title": "ADR-012: Free cancellation window",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "Free cancellation is allowed up to 12 hours before departure",
+   "The change was driven by carriers losing slots to late cancellations"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-10",
+  "wave": 3,
+  "file": "adr-013-partner-rate-limit.md",
+  "title": "ADR-013: Partner rate limit",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted",
+   "The rate limit is 300 requests per minute per partner",
+   "Bursts of up to 50 requests are allowed above the limit"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-11",
+  "wave": 3,
+  "file": "incident-105.md",
+  "title": "INC-105 search index corruption",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem or drill report.",
+  "anchors": [
+   "SEV2 lasting 3 hours",
+   "Root cause: a rebuild ran in place instead of into a new index",
+   "Action: block in-place rebuilds; owner Mei Tanaka"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-12",
+  "wave": 3,
+  "file": "incident-106.md",
+  "title": "INC-106 partner gateway overload",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem or drill report.",
+  "anchors": [
+   "SEV2 lasting 55 minutes",
+   "A partner sent 4000 requests per minute before the new limit existed",
+   "Action: introduce per-partner burst limits; owner Hassan Qureshi"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-13",
+  "wave": 3,
+  "file": "incident-107.md",
+  "title": "INC-107 notification storm",
+  "kind": "incident",
+  "size": "s",
+  "brief": "Postmortem or drill report.",
+  "anchors": [
+   "SEV3 lasting 35 minutes",
+   "A retry loop sent 18000 duplicate emails",
+   "Action: add a deduplication window of 10 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-14",
+  "wave": 3,
+  "file": "incident-108.md",
+  "title": "INC-108 region failover drill",
+  "kind": "incident",
+  "size": "l",
+  "brief": "Postmortem or drill report.",
+  "anchors": [
+   "Planned drill, no customer impact",
+   "Failover from eu-north to eu-west took 17 minutes",
+   "Target is under 15 minutes; action to speed up DNS changes, owner Platform team"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-15",
+  "wave": 3,
+  "file": "roadmap-q3.md",
+  "title": "Product roadmap, third quarter",
+  "kind": "product",
+  "size": "m",
+  "brief": "Product document.",
+  "anchors": [
+   "Q3 themes are faster quotes, partner self-service and carrier scorecards",
+   "Partner self-service portal is planned for September"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-16",
+  "wave": 3,
+  "file": "roadmap-q4.md",
+  "title": "Product roadmap, fourth quarter",
+  "kind": "product",
+  "size": "m",
+  "brief": "Product document.",
+  "anchors": [
+   "Q4 themes are multi-leg shipments and invoice disputes",
+   "Multi-leg shipments are planned for November"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-17",
+  "wave": 3,
+  "file": "customer-segments.md",
+  "title": "Customer segments",
+  "kind": "product",
+  "size": "s",
+  "brief": "Product document.",
+  "anchors": [
+   "Enterprise shippers are 18% of customers and 52% of revenue",
+   "Small shippers pay by card"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-18",
+  "wave": 3,
+  "file": "pricing-tiers.md",
+  "title": "Pricing tiers",
+  "kind": "product",
+  "size": "m",
+  "brief": "Product document.",
+  "anchors": [
+   "Three plans: Basic, Plus and Enterprise",
+   "Plus costs 480 euros per month",
+   "Enterprise includes a named account manager"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-19",
+  "wave": 3,
+  "file": "sla-commitments.md",
+  "title": "Customer SLA commitments",
+  "kind": "product",
+  "size": "m",
+  "brief": "Product document.",
+  "anchors": [
+   "Platform availability commitment is 99.9% per month",
+   "Credit is 10% of the monthly fee per missed month",
+   "Support response for SEV1 is 15 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-20",
+  "wave": 3,
+  "file": "partner-program.md",
+  "title": "Partner program",
+  "kind": "product",
+  "size": "m",
+  "brief": "Product document.",
+  "anchors": [
+   "Partners are Bronze, Silver or Gold by monthly volume",
+   "Gold starts at 2000 bookings per month",
+   "Partners get a sandbox environment"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-21",
+  "wave": 3,
+  "file": "meeting-w3-1.md",
+  "title": "Architecture sync, 11 June",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: move email to Postline",
+   "Action: Lucia Fernandes to plan the migration by 21 June"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-22",
+  "wave": 3,
+  "file": "meeting-w3-2.md",
+  "title": "Architecture sync, 25 June",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: shorten access tokens to 10 minutes",
+   "Action: Jonas Eriksen to ship the change in version 2.9"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-23",
+  "wave": 3,
+  "file": "meeting-w3-3.md",
+  "title": "Platform weekly, 2 July",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Harbor Bus storage dropped to 48% after retention tuning",
+   "Failover drill scheduled for 17 July"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-24",
+  "wave": 3,
+  "file": "meeting-w3-4.md",
+  "title": "Security review, 9 July",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Penetration test planned for September",
+   "Decision: all internal admin tools require single sign-on"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-25",
+  "wave": 3,
+  "file": "meeting-w3-5.md",
+  "title": "Product and engineering sync, 23 July",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: raise the partner limit to 300 requests per minute",
+   "Booking volume grew 9% month over month"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-26",
+  "wave": 3,
+  "file": "meeting-w3-6.md",
+  "title": "Quarterly planning, 13 August",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Goals: finish the partner portal, reduce search cost by 20%",
+   "Headcount plan is 6 hires"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-27",
+  "wave": 3,
+  "file": "billing-leadership-change.md",
+  "title": "Billing team leadership change",
+  "kind": "team-process",
+  "size": "s",
+  "brief": "Announcement.",
+  "anchors": [
+   "Grace Okafor leads the Billing team",
+   "Marcus Osei led Billing until 30 June and now leads the new Finance Systems group"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-28",
+  "wave": 3,
+  "file": "slo-review-q2.md",
+  "title": "Quarterly SLO review",
+  "kind": "team-process",
+  "size": "l",
+  "brief": "Review of service SLOs and decisions.",
+  "anchors": [
+   "The booking p95 latency target is now 250 ms",
+   "The other service targets are unchanged",
+   "Billing met 99.99% availability in the quarter; search met 99.5%",
+   "Pricing missed 99.95% once, because of INC-101"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-29",
+  "wave": 3,
+  "file": "runbook-key-rotation.md",
+  "title": "Runbook: signing key rotation",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Rotate identity signing keys.",
+  "anchors": [
+   "Keys rotate automatically every 90 days",
+   "Manual rotation uses `harborctl identity rotate-key`",
+   "The old key stays valid for verification for 24 hours"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W3-30",
+  "wave": 3,
+  "file": "runbook-region-failover.md",
+  "title": "Runbook: regional failover",
+  "kind": "runbook",
+  "size": "l",
+  "brief": "Failing over between regions.",
+  "anchors": [
+   "Primary region is eu-north; standby is eu-west",
+   "The decision to fail over is made by the incident lead",
+   "The last drill took 17 minutes against a target of 15",
+   "DNS time-to-live is 60 seconds"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-01",
+  "wave": 4,
+  "file": "adr-014-pricing-cache-ttl.md",
+  "title": "ADR-014: Shorter pricing cache TTL",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Decision.",
+  "anchors": [
+   "Status accepted; supersedes ADR-007",
+   "Pricing quotes are cached in Redis for 30 seconds",
+   "Cache hit rate stayed above 92% after the change"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-02",
+  "wave": 4,
+  "file": "tracking-retention-extension.md",
+  "title": "Tracking retention extension",
+  "kind": "adr",
+  "size": "m",
+  "brief": "Change.",
+  "anchors": [
+   "Raw tracking data is now retained for 180 days",
+   "The change was requested by Freight Forwarders for dispute handling",
+   "Storage cost rises by about 11,000 euros per year"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-03",
+  "wave": 4,
+  "file": "incident-process-update.md",
+  "title": "Incident process update",
+  "kind": "team-process",
+  "size": "s",
+  "brief": "Change.",
+  "anchors": [
+   "During a SEV1 the incident lead posts a status update every 20 minutes",
+   "SEV2 updates stay hourly"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-04",
+  "wave": 4,
+  "file": "search-refresh-interval.md",
+  "title": "Search refresh interval change",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Change.",
+  "anchors": [
+   "The search index is refreshed every 1 minute",
+   "Query cost rose by 12%"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-05",
+  "wave": 4,
+  "file": "release-train-change.md",
+  "title": "Release train change",
+  "kind": "team-process",
+  "size": "m",
+  "brief": "Change.",
+  "anchors": [
+   "Releases go out every Tuesday",
+   "The code freeze starts Monday at 18:00 UTC",
+   "Rollback by redeploying the previous tag takes about 6 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-06",
+  "wave": 4,
+  "file": "on-call-handoff-change.md",
+  "title": "On-call handoff day change",
+  "kind": "team-process",
+  "size": "s",
+  "brief": "Change.",
+  "anchors": [
+   "The on-call handoff is on Wednesday at 10:00 UTC",
+   "The rotation stays weekly"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-07",
+  "wave": 4,
+  "file": "glossary-freight-terms-resend.md",
+  "title": "Glossary of freight terms",
+  "kind": "glossary",
+  "size": "s",
+  "brief": "Verbatim re-ingest.",
+  "anchors": [],
+  "dup_of": "glossary-freight-terms.md",
+  "near_of": null
+ },
+ {
+  "id": "W4-08",
+  "wave": 4,
+  "file": "adr-009-search-opensearch-resend.md",
+  "title": "ADR-009: OpenSearch for search",
+  "kind": "adr",
+  "size": "s",
+  "brief": "Verbatim re-ingest.",
+  "anchors": [],
+  "dup_of": "adr-009-search-opensearch.md",
+  "near_of": null
+ },
+ {
+  "id": "W4-09",
+  "wave": 4,
+  "file": "runbook-identity-resend.md",
+  "title": "Runbook: identity login failures",
+  "kind": "runbook",
+  "size": "s",
+  "brief": "Verbatim re-ingest.",
+  "anchors": [],
+  "dup_of": "runbook-identity.md",
+  "near_of": null
+ },
+ {
+  "id": "W4-10",
+  "wave": 4,
+  "file": "runbook-key-rotation-resend.md",
+  "title": "Runbook: signing key rotation",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Verbatim re-ingest.",
+  "anchors": [],
+  "dup_of": "runbook-key-rotation.md",
+  "near_of": null
+ },
+ {
+  "id": "W4-11",
+  "wave": 4,
+  "file": "search-summary.md",
+  "title": "Search service summary",
+  "kind": "service-overview",
+  "size": "m",
+  "brief": "Restate the search service in different words, same facts, as a short summary written for a new hire. Do not copy sentences.",
+  "anchors": [],
+  "dup_of": null,
+  "near_of": "service-search.md"
+ },
+ {
+  "id": "W4-12",
+  "wave": 4,
+  "file": "first-two-weeks.md",
+  "title": "Your first two weeks",
+  "kind": "onboarding",
+  "size": "m",
+  "brief": "Restate the onboarding checklist as a friendly narrative. Same facts, different words.",
+  "anchors": [],
+  "dup_of": null,
+  "near_of": "onboarding-checklist.md"
+ },
+ {
+  "id": "W4-13",
+  "wave": 4,
+  "file": "on-call-summary.md",
+  "title": "On-call in a nutshell",
+  "kind": "team-process",
+  "size": "s",
+  "brief": "Summarise the current on-call policy in different words. Use the current handoff day.",
+  "anchors": [
+   "On-call handoff is on Wednesday at 10:00 UTC"
+  ],
+  "dup_of": null,
+  "near_of": "on-call-policy.md"
+ },
+ {
+  "id": "W4-14",
+  "wave": 4,
+  "file": "notifications-api-summary.md",
+  "title": "Notifications API quick guide",
+  "kind": "api",
+  "size": "s",
+  "brief": "Restate the notifications API reference in different words.",
+  "anchors": [],
+  "dup_of": null,
+  "near_of": "api-notifications.md"
+ },
+ {
+  "id": "W4-15",
+  "wave": 4,
+  "file": "incident-109.md",
+  "title": "INC-109 booking database failover",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV1 lasting 31 minutes",
+   "Root cause: replication lag of 40 seconds at failover",
+   "Action: block failover above 5 seconds of lag; owner Ana Ribeiro"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-16",
+  "wave": 4,
+  "file": "incident-110.md",
+  "title": "INC-110 pricing wrong currency",
+  "kind": "incident",
+  "size": "s",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV2 lasting 1 hour 5 minutes",
+   "Root cause: a rate table was loaded with USD amounts labelled EUR",
+   "Action: add a currency check to the nightly reload"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-17",
+  "wave": 4,
+  "file": "incident-111.md",
+  "title": "INC-111 tracking carrier outage",
+  "kind": "incident",
+  "size": "s",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV3 lasting 2 hours",
+   "A carrier feed was down; positions were stale",
+   "Action: show last-known-position age in the UI"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-18",
+  "wave": 4,
+  "file": "incident-112.md",
+  "title": "INC-112 identity key mismatch",
+  "kind": "incident",
+  "size": "m",
+  "brief": "Postmortem.",
+  "anchors": [
+   "SEV2 lasting 40 minutes",
+   "Root cause: two regions used different signing key versions",
+   "Action: store key version in the token header"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-19",
+  "wave": 4,
+  "file": "runbook-booking-w4.md",
+  "title": "Runbook: stuck bookings",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "A booking stuck in DRAFT past 72 hours is expired by the nightly job",
+   "Use `harborctl booking expire <id>` for a manual expiry"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-20",
+  "wave": 4,
+  "file": "runbook-billing-w4.md",
+  "title": "Runbook: failed invoice run",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "The invoice run starts at 04:00 UTC on the 1st",
+   "A failed run can be restarted safely because invoices are idempotent",
+   "Finance must be told within 2 hours of a failed run"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-21",
+  "wave": 4,
+  "file": "runbook-notifications-w4.md",
+  "title": "Runbook: provider outage",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Postline is the primary email provider",
+   "There is no secondary provider; mail is queued for up to 24 hours",
+   "Queued mail is sent in order when the provider recovers"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-22",
+  "wave": 4,
+  "file": "runbook-pricing-w4.md",
+  "title": "Runbook: cache warm-up",
+  "kind": "runbook",
+  "size": "m",
+  "brief": "Operational runbook.",
+  "anchors": [
+   "Warm the cache with `harborctl pricing warm`",
+   "The cache TTL is 30 seconds",
+   "Warm-up takes about 4 minutes"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-23",
+  "wave": 4,
+  "file": "api-changelog-w4a.md",
+  "title": "API changelog, first half",
+  "kind": "api",
+  "size": "m",
+  "brief": "Changelog of public API changes.",
+  "anchors": [
+   "Version 2.10 added the carrier scorecard endpoint",
+   "The deprecated /v0/ paths were removed on 1 September",
+   "Partner rate limit is 300 requests per minute per partner"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-24",
+  "wave": 4,
+  "file": "api-changelog-w4b.md",
+  "title": "API changelog, second half",
+  "kind": "api",
+  "size": "s",
+  "brief": "Changelog.",
+  "anchors": [
+   "Version 2.11 added multi-leg shipment support in tracking",
+   "Error code LEG_ORDER_INVALID was added"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-25",
+  "wave": 4,
+  "file": "meeting-w4-1.md",
+  "title": "Architecture sync, 10 September",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: shorten pricing cache TTL to 30 seconds",
+   "Action: Tomas Weber to write ADR-014"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-26",
+  "wave": 4,
+  "file": "meeting-w4-2.md",
+  "title": "Platform weekly, 17 September",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Decision: move releases to Tuesdays",
+   "Action: Platform team to update the pipeline by 1 October"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-27",
+  "wave": 4,
+  "file": "meeting-w4-3.md",
+  "title": "Security review, 24 September",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Penetration test found 2 high and 5 medium issues",
+   "Action: all high issues fixed within 14 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-28",
+  "wave": 4,
+  "file": "meeting-w4-4.md",
+  "title": "Quarterly planning, 12 November",
+  "kind": "meeting",
+  "size": "s",
+  "brief": "Meeting notes with decisions and action items.",
+  "anchors": [
+   "Goals: multi-leg shipments and invoice disputes",
+   "Headcount plan is 5 hires"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-29",
+  "wave": 4,
+  "file": "pentest-summary.md",
+  "title": "Penetration test summary",
+  "kind": "security",
+  "size": "l",
+  "brief": "Summary of an external penetration test.",
+  "anchors": [
+   "The test ran for 10 days in September",
+   "Two high findings: an IDOR in booking lookup and a weak partner key rotation process",
+   "Five medium findings",
+   "All high findings were fixed within 14 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ },
+ {
+  "id": "W4-30",
+  "wave": 4,
+  "file": "data-retention-policy.md",
+  "title": "Data retention policy",
+  "kind": "security",
+  "size": "m",
+  "brief": "Retention periods by data type.",
+  "anchors": [
+   "Raw tracking data is kept for 180 days",
+   "Invoices are kept for 10 years",
+   "Booking records are kept for 7 years",
+   "Backups are retained for 35 days"
+  ],
+  "dup_of": null,
+  "near_of": null
+ }
+]
