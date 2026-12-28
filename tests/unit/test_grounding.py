@@ -65,6 +65,34 @@ class TestGrounding:
     def test_bare_note_name_resolves(self, vault: Vault) -> None:
         assert isinstance(check_grounding(_answer("x [[Acme]]"), vault), AnswerResult)
 
+    def test_trailing_md_resolves_and_the_path_is_normalised(self, vault: Vault) -> None:
+        answer = _answer("Acme [[companies/Acme.md]].")
+        result = check_grounding(answer, vault)
+        assert isinstance(result, AnswerResult)
+        assert result.text == answer.text
+        assert [(c.vault, c.path) for c in result.citations] == [("work", "companies/Acme")]
+
+    def test_trailing_md_on_a_bare_name_resolves(self, vault: Vault) -> None:
+        assert isinstance(check_grounding(_answer("x [[Acme.md]]"), vault), AnswerResult)
+
+    def test_trailing_md_on_a_missing_note_is_still_a_refusal(self, vault: Vault) -> None:
+        result = check_grounding(_answer("x [[companies/Ghost.md]]"), vault)
+        assert isinstance(result, Refusal)
+        assert result.reason == "no_evidence"
+
+    def test_only_one_md_suffix_is_stripped(self, vault: Vault) -> None:
+        result = check_grounding(_answer("x [[companies/Acme.md.md]]"), vault)
+        assert isinstance(result, Refusal)
+
+    def test_a_note_cited_with_and_without_md_yields_one_citation(self, vault: Vault) -> None:
+        result = check_grounding(_answer("[[companies/Acme]] and [[companies/Acme.md]]"), vault)
+        assert isinstance(result, AnswerResult)
+        assert [c.path for c in result.citations] == ["companies/Acme"]
+
+    def test_trailing_md_does_not_bypass_the_vault_check(self, vault: Vault) -> None:
+        result = check_grounding(_answer("x [[personal:companies/Acme.md]]"), vault)
+        assert isinstance(result, Refusal)
+
     def test_partially_valid_answer_is_a_total_refusal(self, vault: Vault) -> None:
         answer = _answer("Real [[companies/Acme]] and fake [[companies/Ghost]].")
         result = check_grounding(answer, vault)
