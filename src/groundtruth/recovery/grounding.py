@@ -3,7 +3,8 @@
 Two checks before an answer is returned:
 
 1. it contains at least one ``[[citation]]``;
-2. every cited note exists on disk in that citation's vault.
+2. every cited note exists on disk in that citation's vault (a trailing ``.md`` on
+   a citation is the same note as without it, §8.3).
 
 **Failing either downgrades the answer to a refusal — totally.** There is no
 hedged, annotated, or partially-stripped answer. This catches fabricated note
@@ -32,8 +33,13 @@ def _to_citation(link: Link, default_vault: str) -> Citation:
     """Read ``[[vault:path]]`` (§8.3 future form) or ``[[path]]`` into a structured citation."""
     prefix, sep, rest = link.target.partition(":")
     if sep and prefix and "/" not in prefix:
-        return Citation(vault=prefix, path=rest)
-    return Citation(vault=default_vault, path=link.target)
+        return Citation(vault=prefix, path=_strip_md(rest))
+    return Citation(vault=default_vault, path=_strip_md(link.target))
+
+
+def _strip_md(path: str) -> str:
+    """One trailing ``.md`` names the same note as without it (§8.3)."""
+    return path[:-3] if path.endswith(".md") else path
 
 
 def _dedupe(citations: list[Citation]) -> list[Citation]:
