@@ -201,3 +201,48 @@ class TestBudget:
         assert tools.grep("Acme") == BUDGET_EXHAUSTED
         assert tools.read("companies/Acme.md") == BUDGET_EXHAUSTED
         assert tools.budget.tool_calls == 1  # the refused calls did not count
+
+
+REPEAT = "YOU ALREADY RAN THIS"
+
+
+def _repeating(vault: Path, **kwargs: str) -> ReadOnlyTools:
+    return ReadOnlyTools(vault, Budget(BudgetLimits()), **kwargs)
+
+
+class TestRepeatedGrepHint:
+    def test_first_call_has_no_hint_and_an_identical_second_has_it(self, vault: Path) -> None:
+        tools = _repeating(vault, repeat_hint=REPEAT)
+        first = tools.grep("Acme")
+        second = tools.grep("Acme")
+        assert REPEAT not in first
+        assert second.startswith(first)
+        assert second.endswith(REPEAT)
+
+    def test_hint_also_applies_to_empty_results(self, vault: Path) -> None:
+        tools = _repeating(vault, repeat_hint=REPEAT)
+        tools.grep("zzz")
+        assert tools.grep("zzz").endswith(REPEAT)
+
+    def test_different_pattern_or_path_is_not_a_repeat(self, vault: Path) -> None:
+        tools = _repeating(vault, repeat_hint=REPEAT)
+        tools.grep("Acme")
+        assert REPEAT not in tools.grep("Globex")
+        assert REPEAT not in tools.grep("Acme", "companies")
+
+    def test_no_hint_without_repeat_hint(self, vault: Path) -> None:
+        tools = _repeating(vault)
+        tools.grep("Acme")
+        assert tools.grep("Acme") == _repeating(vault).grep("Acme")
+
+    def test_a_repeat_is_still_charged(self, vault: Path) -> None:
+        tools = _repeating(vault, repeat_hint=REPEAT)
+        tools.grep("Acme")
+        tools.grep("Acme")
+        assert tools.budget.tool_calls == 2
+
+    def test_a_refused_pattern_is_not_remembered(self, vault: Path) -> None:
+        tools = _repeating(vault, repeat_hint=REPEAT)
+        long = "a" * (GREP_MAX_PATTERN_CHARS + 1)
+        tools.grep(long)
+        assert REPEAT not in tools.grep(long)

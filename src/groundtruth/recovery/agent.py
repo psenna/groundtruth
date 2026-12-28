@@ -44,6 +44,11 @@ _STOP_HINT = (
     "Several searches in a row found nothing. If the vault has no note about this "
     "question, stop searching and reply that the vault does not contain the answer."
 )
+# Appended when the model repeats an identical grep (see ReadOnlyTools).
+_REPEAT_HINT = (
+    "You already ran this exact search; the result will not change. Answer from "
+    "what you have found, or reply that the vault does not contain the answer."
+)
 
 
 def recover(
@@ -63,7 +68,7 @@ def recover(
     """
     schema = load_schema(vault.vault_dir)
     budget = Budget(BudgetLimits.from_limits(limits) if limits is not None else BudgetLimits())
-    tools = ReadOnlyTools(vault.vault_dir, budget, stop_hint=_STOP_HINT)
+    tools = ReadOnlyTools(vault.vault_dir, budget, stop_hint=_STOP_HINT, repeat_hint=_REPEAT_HINT)
     prompt = _RECOVERY_PROMPT.format(schema_md=schema.raw, question=question)
     outcome = run_agent(client, "answer", prompt, tools, budget)
     # A cost-accounting log line, not a vault write — invariant 1 holds (§8.1).
