@@ -178,3 +178,12 @@ class TestNoteTextsForOrganize:
         assert "xxxx" not in out
         assert "p/Big.md" in out
         assert "too long to show" in out
+
+
+def test_the_update_shrink_retry_feedback_points_at_the_current_text() -> None:
+    from groundtruth.ingest.validator import ValidationRejectionError
+
+    rejection = ValidationRejectionError("update_shrink", "p/A.md", "body shrank")
+    feedback = _retry_feedback(rejection)
+    assert "current text" in feedback
+    assert "update_note replaces" in feedback

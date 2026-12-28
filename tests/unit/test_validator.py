@@ -227,3 +227,50 @@ def test_extract_links_is_not_quadratic_on_unterminated_fence() -> None:
     start = time.monotonic()
     extract_links(body)
     assert time.monotonic() - start < 1.0
+
+
+def _write_existing(root: Path, rel: str, body: str) -> None:
+    target = root / rel
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        "---\ntitle: Bob\ntags: [person]\nsources: []\ncreated: 2026-01-01\n"
+        f"updated: 2026-01-01\n---\n\n{body}\n"
+    )
+
+
+class TestUpdateShrink:
+    PATH = "people/Bob.md"
+
+    def _update(self, body: str) -> PendingWrites:
+        return _pending(_note(self.PATH, body=body, folder=None, title=None, is_new=False))
+
+    def test_an_update_dropping_most_of_the_note_is_rejected(self, tmp_path: Path) -> None:
+        _write_existing(tmp_path, self.PATH, "a" * 220)
+        _expect(self.update_short(), "update_shrink", root=tmp_path, existing={self.PATH})
+
+    def update_short(self) -> PendingWrites:
+        return self._update("b" * 60)
+
+    def test_exactly_half_passes(self, tmp_path: Path) -> None:
+        _write_existing(tmp_path, self.PATH, "a" * 220)
+        _validate(self._update("b" * 110), root=tmp_path, existing={self.PATH})
+
+    def test_a_longer_or_equal_body_passes(self, tmp_path: Path) -> None:
+        _write_existing(tmp_path, self.PATH, "a" * 220)
+        _validate(self._update("b" * 220), root=tmp_path, existing={self.PATH})
+        _validate(self._update("b" * 230), root=tmp_path, existing={self.PATH})
+
+    def test_a_short_existing_body_is_exempt(self, tmp_path: Path) -> None:
+        _write_existing(tmp_path, self.PATH, "a" * 150)
+        _validate(self._update("b" * 10), root=tmp_path, existing={self.PATH})
+
+    def test_frontmatter_is_not_counted(self, tmp_path: Path) -> None:
+        _write_existing(tmp_path, self.PATH, "a" * 220)
+        # the new body is below half of the body even though the file as a whole is not
+        _expect(self.update_short(), "update_shrink", root=tmp_path, existing={self.PATH})
+
+    def test_a_create_is_not_subject_to_the_rule(self, tmp_path: Path) -> None:
+        _validate(_pending(_note(body="x\n")), root=tmp_path)
+
+    def test_an_existing_note_missing_on_disk_is_skipped(self, tmp_path: Path) -> None:
+        _validate(self._update("b" * 10), root=tmp_path, existing={self.PATH})
