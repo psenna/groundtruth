@@ -25,6 +25,9 @@ DISCARD:
   facts into a third, do not conclude, do not speculate. Drop any item that
   leans on "this suggests", "this implies", "likely", "potentially", "may
   indicate", "points to the existence of".
+- comparisons with an older or earlier version of the same guidance ("tighter than
+  before", "supersedes the earlier summary", "the older rule said two days") — keep
+  the current value only
 - anything that is not a claim, a fact, or a relationship
 
 Every kept item must be traceable to a sentence in the text below. If you are

@@ -193,3 +193,15 @@ def _calls(*specs: tuple[str, dict[str, str]]) -> LLMResponse:
             ToolCall(id=f"c{i}", name=name, arguments=args) for i, (name, args) in enumerate(specs)
         ],
     )
+
+
+class TestOlderGuidanceComparisons:
+    def test_reduce_discards_comparisons_with_older_guidance(self) -> None:
+        text = load_template(REDUCE).lower()
+        assert "older or earlier version" in text
+        assert "current value only" in text
+
+    def test_organize_states_the_current_rule_only(self) -> None:
+        text = load_template(ORGANIZE).lower()
+        assert "state the current rule only" in text
+        assert "even if the source text does" in text
