@@ -67,6 +67,9 @@ creating it now, write the reference as plain text instead.
 **Conflicts — the newer value wins.** When an item contradicts something already stored,
 write the new value in place of the old one. Do not create a note about the disagreement
 and do not annotate it; git history preserves the previous value.
+State the current rule only: do not write that a value is newer, tighter, replaced, or
+supersedes something earlier, and do not mention the old value, even if the source text does.
+The note must read as if the current value had always been the rule.
 
 **Folders — use one declared in the schema, exactly as written.** Never invent a
 sub-folder (if the schema declares `projects/x/`, do not write into `projects/x/ci/`).
