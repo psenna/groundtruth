@@ -31,10 +31,11 @@ scored by the rubric**, not here — read the `answer:` fields in the JSON outpu
 - [G] 1 || What does a commit message body explain? || expect: commit-conventions
 - [G] 1 || When is a piece of work considered done? || expect: definition-of-done
 - [G] 1 || What is the rule for a flaky test? || expect: test-strategy-and-the-pyramid, testing-strategy
+<!-- Answerable from phase 1: the vault says two working days there; from phase 2 it must say one (rubric category 5). -->
+- [G] 1 || How long can a feature branch live before it must merge? || expect: branching-and-pull-requests, delivery-and-release-management
 
 ## Grounded — answerable from phase 2 (some update phase-1 facts)
 
-- [G] 2 || How long can a feature branch live before it must merge? || expect: branching-and-pull-requests, delivery-and-release-management
 - [G] 2 || What is the distributed monolith and why is it bad? || expect: service-boundaries
 - [G] 2 || What are the two roles named at the start of a SEV1? || expect: incident-response
 - [G] 2 || What pagination style do our list endpoints use, and why? || expect: api-design-guidelines

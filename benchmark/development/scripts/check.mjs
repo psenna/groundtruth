@@ -182,8 +182,8 @@ try {
   }));
 } catch { /* queries.md optional */ }
 
-// "The vault does not contain / has no information / is not covered ..." in the answer opening.
-const DECLINES = /\b(?:does not|doesn't|do not|don't) (?:contain|include|have|specify|cover|mention)\b|\bno (?:information|mention|evidence)\b|\bnot (?:covered|documented)\b/i;
+// A decline anywhere in the answer: "the vault does not contain / explain / ..." or "I cannot find ...".
+const DECLINES = /\b(?:does not|doesn't|do not|don't) (?:contain|include|have|specify|cover|mention|explain|describe|prescribe|say)\b|\b(?:cannot|can't|could not|couldn't) find\b|\bno (?:information|mention|evidence)\b|\bnot (?:covered|documented)\b/i;
 
 if (queries.length && !args["no-queries"]) {
   const atPhase = PHASE || 3;
@@ -199,7 +199,7 @@ if (queries.length && !args["no-queries"]) {
     // An out-of-scope question answered with "the vault does not contain ..." (plus
     // citations of related notes) passes the grounding check, so the API reports an
     // answer, but it states nothing unsupported. Count it as a refusal, flagged soft.
-    const softRefusal = !wantAnswer && outcome === "answer" && DECLINES.test(text.slice(0, 300));
+    const softRefusal = !wantAnswer && outcome === "answer" && DECLINES.test(text);
     const gotAnswer = outcome === "answer" && !softRefusal;
     const correct = wantAnswer === gotAnswer;
     const citeHit = !item.expect.length || item.expect.some((e) => cited.some((c) => c.endsWith(e) || c.split("/").pop() === e));
