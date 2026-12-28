@@ -11,6 +11,26 @@
 // <target> is a base URL. No npm deps. Waves are cumulative in one vault.
 
 import { readFileSync, existsSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+
+// node:http instead of fetch: fetch gives up after 300 s without response headers,
+// and a recovery run that exhausts its budget can take longer than that.
+function request(url, { method = "GET", headers = {}, body } = {}, capMs = 900000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = (u.protocol === "https:" ? https : http).request(u, { method, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.setTimeout(capMs, () => req.destroy(Object.assign(new Error("request cap reached"), { code: "ETIMEDOUT" })));
+    req.on("error", reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,9 +44,8 @@ if (!cmd || !T || !vault) {
 }
 
 async function api(path, opts) {
-  const r = await fetch(T + path, opts);
-  const t = await r.text();
-  let body; try { body = JSON.parse(t); } catch { body = t; }
+  const r = await request(T + path, opts);
+  let body; try { body = JSON.parse(r.text); } catch { body = r.text; }
   return { status: r.status, body };
 }
 const jpost = (path, obj) => api(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(obj) });
@@ -34,14 +53,13 @@ const jpost = (path, obj) => api(path, { method: "POST", headers: { "content-typ
 async function mcp(method, params, sid) {
   const h = { "content-type": "application/json", accept: "application/json, text/event-stream" };
   if (sid) h["mcp-session-id"] = sid;
-  const r = await fetch(T + "/mcp/", { method: "POST", headers: h, body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }) });
-  const newSid = r.headers.get("mcp-session-id");
-  const txt = await r.text();
+  const r = await request(T + "/mcp/", { method: "POST", headers: h, body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }) });
+  const newSid = r.headers["mcp-session-id"];
   let body;
-  if ((r.headers.get("content-type") || "").includes("event-stream")) {
-    const dl = txt.split("\n").find((l) => l.startsWith("data:"));
+  if ((r.headers["content-type"] || "").includes("event-stream")) {
+    const dl = r.text.split("\n").find((l) => l.startsWith("data:"));
     body = dl ? JSON.parse(dl.slice(5).trim()) : null;
-  } else body = txt ? JSON.parse(txt) : null;
+  } else body = r.text ? JSON.parse(r.text) : null;
   return { sid: newSid, body };
 }
 
