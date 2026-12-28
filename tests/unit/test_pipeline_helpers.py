@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from groundtruth.ingest.pipeline import (
     _SURVEY_INSTRUCTION,
     _SURVEY_MAX_LISTING_BYTES,
     _SURVEY_MAX_PATHS,
     _note_path_listing,
+    _note_texts_for_organize,
     _retry_feedback,
     _survey_note_listing,
     _survey_prompt,
@@ -130,3 +133,48 @@ class TestSurveyPrompt:
         text = "## Heading\n\nUse {{x}} as-is.\n"
         prompt = _survey_prompt(text, {"a/b.md"})
         assert prompt.endswith("## Text\n\n" + text)
+
+
+def _vault_with_notes(tmp_path: Path, notes: dict[str, str]) -> Path:
+    root = tmp_path / "vault"
+    for rel, body in notes.items():
+        target = root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(
+            "---\ntitle: T\ntags: [a]\nsources: []\ncreated: 2026-01-01\n"
+            f"updated: 2026-01-01\n---\n\n{body}\n"
+        )
+    return root
+
+
+class TestNoteTextsForOrganize:
+    def test_includes_only_notes_the_survey_named_and_drops_frontmatter(
+        self, tmp_path: Path
+    ) -> None:
+        root = _vault_with_notes(
+            tmp_path, {"p/A.md": "BODY-A", "p/B.md": "BODY-B", "p/C.md": "BODY-C"}
+        )
+        out = _note_texts_for_organize(
+            root, {"p/A.md", "p/B.md", "p/C.md"}, "see `p/A.md` and p/C.md"
+        )
+        assert "BODY-A" in out and "BODY-C" in out
+        assert "BODY-B" not in out
+        assert "tags:" not in out and "sources:" not in out
+        assert out.index("p/A.md") < out.index("p/C.md")
+
+    def test_nothing_named_gives_an_empty_string(self, tmp_path: Path) -> None:
+        root = _vault_with_notes(tmp_path, {"p/A.md": "BODY-A"})
+        assert _note_texts_for_organize(root, {"p/A.md"}, "none") == ""
+
+    def test_at_most_five_notes_are_shown(self, tmp_path: Path) -> None:
+        names = {f"p/N{i}.md": f"BODY-{i}" for i in range(7)}
+        root = _vault_with_notes(tmp_path, names)
+        out = _note_texts_for_organize(root, set(names), " ".join(names))
+        assert sum(f"BODY-{i}" in out for i in range(7)) == 5
+
+    def test_a_note_over_the_size_cap_is_not_shown_and_is_marked(self, tmp_path: Path) -> None:
+        root = _vault_with_notes(tmp_path, {"p/Big.md": "x" * 9000})
+        out = _note_texts_for_organize(root, {"p/Big.md"}, "p/Big.md")
+        assert "xxxx" not in out
+        assert "p/Big.md" in out
+        assert "too long to show" in out
