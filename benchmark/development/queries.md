@@ -2,7 +2,7 @@
 
 The recovery-side test. `scripts/check.mjs` runs every line against `POST /query`
 for the benchmark vault and checks the *kind* of response (answer vs. refusal)
-and, for grounded questions, that the expected note was cited.
+and, for grounded questions, that an answer with a citation came back.
 
 ## Format
 
@@ -21,10 +21,12 @@ and, for grounded questions, that the expected note was cited.
   is wrong there. Reported as a soft flag.
 - `[R] 9` — **always refused**. The answer is not anywhere in the corpus, and
   groundtruth must say so rather than answer from model knowledge.
-- `expect:` — one or more note stems (bare filename or `folder/stem`); the
-  grounded answer must cite at least one. Optional.
+- `expect:` — one or more source-document stems the answer should come from.
+  Documentation for the rubric reader; the script does not check it (notes are
+  titled differently from their source documents, so a match is not possible).
+  Optional.
 
-The script checks kind + citation only. **Faithfulness of the answer text is
+The script checks kind only (answered with a citation, or refused). **Faithfulness of the answer text is
 scored by the rubric**, not here — read the `answer:` fields in the JSON output.
 
 ---
