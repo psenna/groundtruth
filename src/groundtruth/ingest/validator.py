@@ -22,13 +22,20 @@ import yaml
 from pydantic import ValidationError
 
 from ..config import Limits
-from ..errors import WriteValidationError
+from ..errors import GroundtruthError, WriteValidationError
 from ..models import Note, NoteFrontmatter
 from ..storage.frontmatter import render_note
+from ..storage.notes import NoteRepository
 from ..storage.paths import UnsafePathError, resolve_in_vault, sanitize_title
 from .links import check_links, extract_links
 from .schema import Schema
 from .write_tools import PendingNote, PendingWrites
+
+#: ``update_note`` replaces a note's whole body, so a body under this fraction of the
+#: existing one is lost content, not an edit. Existing bodies shorter than
+#: ``_SHRINK_MIN_EXISTING_CHARS`` are exempt (§7.6, "Update shrink").
+_SHRINK_MIN_KEPT = 0.5
+_SHRINK_MIN_EXISTING_CHARS = 200
 
 _STAGE = "write-validation"
 _SCHEMA_FILENAME = "schema.md"
@@ -204,6 +211,27 @@ def _check_existence(note: PendingNote, existing: Collection[str]) -> None:
         _reject("missing_target", note.path, "update targets a note that does not exist")
 
 
+def _check_update_shrink(note: PendingNote, vault_root: str) -> None:
+    """Reject an update that keeps under half of the existing body (§7.6)."""
+    if note.is_new:
+        return
+    try:
+        existing_body = NoteRepository(vault_root).read(note.path).body.strip()
+    except GroundtruthError:
+        return  # not readable here; existence is checked against the known paths
+    if len(existing_body) < _SHRINK_MIN_EXISTING_CHARS:
+        return
+    new_len = len(note.body.strip())
+    if new_len < len(existing_body) * _SHRINK_MIN_KEPT:
+        _reject(
+            "update_shrink",
+            note.path,
+            f"the new body is {new_len} characters but the existing one is "
+            f"{len(existing_body)}; an update replaces the whole body, so this would "
+            "delete most of the note",
+        )
+
+
 def validate(
     pending: PendingWrites,
     schema: Schema,
@@ -226,6 +254,7 @@ def validate(
         _check_containment(note, str(vault_root))
         _check_path_shape(note)
         _check_existence(note, existing)
+        _check_update_shrink(note, str(vault_root))
         if note.is_new:
             _check_create_derivation(note, schema)
         frontmatter = _coerce_frontmatter(note)

@@ -673,6 +673,12 @@ _RETRY_HINTS: dict[str, str] = {
     ),
     "duplicate_path": "You staged the same path twice — merge those into one call.",
     "filename": ("Keep the title plain: no slashes, no leading dots, no path segments."),
+    "update_shrink": (
+        "update_note replaces the note's WHOLE body, and your new body is much "
+        "shorter than the current one. Start from the note's current text (under "
+        "'Notes that already exist'), keep everything the new items do not change, "
+        "and add or alter only what they do."
+    ),
     "note_substance": (
         "You created a note but left its body a stub ('placeholder', a lone "
         "heading, only links). Write the full note body in the same create_note "
