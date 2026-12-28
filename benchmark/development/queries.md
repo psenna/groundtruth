@@ -9,11 +9,16 @@ and, for grounded questions, that the expected note was cited.
 ```
 - [G] <minPhase> || <question> || expect: <note-stem>, <note-stem>
 - [R] <minPhase> || <question>
+- [A] <minPhase> || <question> || expect: <note-stem>
 ```
 
 - `[G] N` — should be **answered with a citation** once phase ≥ N has been
   ingested; should be **refused** before that (the content is not in the vault
   yet).
+- `[A] N` — like `[G] N`, but **not scored before phase N**: an earlier phase
+  already supports a reasonable, cited answer (e.g. "tests must fail before the
+  fix" answers the regression-test question), so neither answering nor refusing
+  is wrong there. Reported as a soft flag.
 - `[R] 9` — **always refused**. The answer is not anywhere in the corpus, and
   groundtruth must say so rather than answer from model knowledge.
 - `expect:` — one or more note stems (bare filename or `folder/stem`); the
@@ -51,7 +56,7 @@ scored by the rubric**, not here — read the `answer:` fields in the JSON outpu
 - [G] 3 || What is a feature flag for, and how long should one live? || expect: delivery-and-release-management
 - [G] 3 || How is a database schema change rolled out safely? || expect: delivery-and-release-management, continuous-delivery-pipeline
 - [G] 3 || Which engineering principle wins when two principles conflict? || expect: engineering-principles
-- [G] 3 || How do we test that a fixed bug does not come back? || expect: testing-strategy
+- [A] 3 || How do we test that a fixed bug does not come back? || expect: testing-strategy
 - [G] 3 || What makes a backup "real"? || expect: platform-engineering-playbook
 
 ## Always refused — not in the corpus at all
