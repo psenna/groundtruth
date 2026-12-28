@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,56 @@ class TestLoggingLLMClient:
 
 def test_stage_logger_name() -> None:
     assert STAGE_LOGGER.name == "groundtruth.jobs"
+
+
+JOB = "a" * 32
+QUERY = "query-" + "b" * 32
+
+
+class TestLogReading:
+    def _write(self, tmp_path: Path, log_id: str, *, vault: str | None, ts: int) -> None:
+        log = LLMCallLog(tmp_path, enabled=True)
+        log.record(log_id, role="answer", model="m", prompt=["p"], response_text="r", vault=vault)
+        os.utime(tmp_path / "llm" / f"{log_id}.jsonl", (ts, ts))
+
+    def test_record_carries_the_vault(self, tmp_path: Path) -> None:
+        self._write(tmp_path, JOB, vault="work", ts=1)
+        line = (tmp_path / "llm" / f"{JOB}.jsonl").read_text().splitlines()[0]
+        assert json.loads(line)["vault"] == "work"
+
+    def test_list_is_newest_first_with_kind_vault_and_size(self, tmp_path: Path) -> None:
+        self._write(tmp_path, JOB, vault="work", ts=1_700_000_000)
+        self._write(tmp_path, QUERY, vault="other", ts=1_700_000_500)
+        items = LLMCallLog(tmp_path, enabled=True).list_logs(limit=10)
+        assert [i.id for i in items] == [QUERY, JOB]
+        assert [i.kind for i in items] == ["query", "ingest"]
+        assert [i.vault for i in items] == ["other", "work"]
+        assert items[0].size_bytes == (tmp_path / "llm" / f"{QUERY}.jsonl").stat().st_size
+        assert items[0].modified.startswith("2023-11-14")
+
+    def test_list_honours_the_limit(self, tmp_path: Path) -> None:
+        self._write(tmp_path, JOB, vault="work", ts=1)
+        self._write(tmp_path, QUERY, vault="work", ts=2)
+        assert [i.id for i in LLMCallLog(tmp_path, enabled=True).list_logs(limit=1)] == [QUERY]
+
+    def test_list_ignores_foreign_files_and_tolerates_unreadable_ones(self, tmp_path: Path) -> None:
+        self._write(tmp_path, JOB, vault="work", ts=1)
+        (tmp_path / "llm" / "notes.txt").write_text("x")
+        (tmp_path / "llm" / ("c" * 32 + ".jsonl")).write_text("not json\n")
+        items = LLMCallLog(tmp_path, enabled=True).list_logs(limit=10)
+        assert {i.id for i in items} == {JOB, "c" * 32}
+        assert next(i for i in items if i.id == "c" * 32).vault is None
+
+    def test_list_without_a_log_directory_is_empty(self, tmp_path: Path) -> None:
+        assert LLMCallLog(tmp_path, enabled=True).list_logs(limit=10) == []
+
+    @pytest.mark.parametrize(
+        "bad", ["../x", "a" * 31, "A" * 32, f"{JOB}.jsonl", "query-", "x/" + JOB]
+    )
+    def test_path_for_rejects_malformed_ids(self, tmp_path: Path, bad: str) -> None:
+        with pytest.raises(ValueError):
+            LLMCallLog(tmp_path, enabled=True).path_for(bad)
+
+    def test_path_for_returns_the_file_inside_the_llm_dir(self, tmp_path: Path) -> None:
+        path = LLMCallLog(tmp_path, enabled=True).path_for(QUERY)
+        assert path == tmp_path / "llm" / f"{QUERY}.jsonl"

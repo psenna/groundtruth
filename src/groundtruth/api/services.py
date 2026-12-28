@@ -20,7 +20,7 @@ from ..jobs.queue import JobQueue
 from ..jobs.retry import retrying_runner
 from ..llm.client import LLMClient
 from ..models import AnswerResult, JobRecord, JobState, Note, Refusal, TokenCounts, Vault
-from ..observability import LLMCallLog, LoggingLLMClient
+from ..observability import LLMCallLog, LLMLogInfo, LoggingLLMClient
 from ..recovery.agent import recover
 from ..recovery.grounding import check_grounding
 from ..retrieval.agent import AgentStatus
@@ -110,24 +110,53 @@ class Services:
         return vault, config
 
     def query(self, vault_name: str, question: str) -> AnswerResult | Refusal:
+        return self.query_with_log(vault_name, question)[0]
+
+    def query_with_log(
+        self, vault_name: str, question: str
+    ) -> tuple[AnswerResult | Refusal, str | None]:
+        """:meth:`query` plus the id of its LLM call log (``None`` when logging is off)."""
         vault, config = self._vault_and_config(vault_name)
         client = self.client_override or LLMClient(
             config.models, environ=self.environ, timeout=self.llm_timeout_s
         )
         query_id = f"query-{uuid.uuid4().hex}"
         if self.llm_logging:
-            client = LoggingLLMClient(client, LLMCallLog(self.state_dir, enabled=True), query_id)
+            client = LoggingLLMClient(
+                client, LLMCallLog(self.state_dir, enabled=True), query_id, vault=vault.name
+            )
         outcome = recover(vault, question, client, limits=config.limits, query_id=query_id)
+        log_id = query_id if self.llm_logging else None
         usage = {"answer": TokenCounts.from_usage(outcome.usage)}
 
         if outcome.status is AgentStatus.EXHAUSTED:
-            return Refusal(reason="budget_exhausted", token_usage=usage)
+            return Refusal(reason="budget_exhausted", token_usage=usage), log_id
         if outcome.status is AgentStatus.FAILED:
             problem(503, "the recovery agent failed to run")
 
         answer = AnswerResult(text=outcome.final_text or "", citations=[], token_usage=usage)
         # The grounding check runs on every query path; there is no way past it.
-        return check_grounding(answer, vault)
+        return check_grounding(answer, vault), log_id
+
+    # --- debug: LLM call logs (§10.1, §12.4) -------------------------------
+
+    def _llm_log(self) -> LLMCallLog:
+        if not self.llm_logging:
+            problem(404, "llm_logging is off: LLM call logs are not recorded")
+        return LLMCallLog(self.state_dir, enabled=True)
+
+    def list_llm_logs(self, limit: int) -> list[LLMLogInfo]:
+        return self._llm_log().list_logs(limit=limit)
+
+    def llm_log_path(self, log_id: str) -> Path:
+        log = self._llm_log()
+        try:
+            path = log.path_for(log_id)
+        except ValueError:
+            problem(400, "invalid LLM log id")
+        if not path.is_file():
+            problem(404, f"no LLM log {log_id!r}")
+        return path
 
     def list_notes(
         self, vault_name: str, *, tag: str | None = None, path_prefix: str | None = None
@@ -181,7 +210,12 @@ class Services:
             config.models, environ=self.environ, timeout=self.llm_timeout_s
         )
         if self.llm_logging:
-            client = LoggingLLMClient(client, LLMCallLog(self.state_dir, enabled=True), job_id)
+            client = LoggingLLMClient(
+                client,
+                LLMCallLog(self.state_dir, enabled=True),
+                job_id,
+                vault=pending.vault.name,
+            )
         try:
             return self.pipeline.run(
                 job_id=job_id,

@@ -9,8 +9,10 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from ..recovery.format import to_payload
 from .app import outcome_response
 from .services import Services
 
@@ -26,7 +28,13 @@ def build_query_router(services: Services) -> APIRouter:
     @router.post("/query")
     def query(request: QueryRequest) -> Any:
         # Both an answer and a refusal are HTTP 200 (§8.4).
-        return outcome_response(services.query(request.vault, request.question))
+        result, log_id = services.query_with_log(request.vault, request.question)
+        if log_id is None:
+            return outcome_response(result)
+        # §10.1: with llm_logging on, name the log file so it can be fetched (§12.4).
+        payload = to_payload(result)
+        payload["llm_log_id"] = log_id
+        return JSONResponse(status_code=200, content=payload)
 
     @router.get("/notes")
     def list_notes(

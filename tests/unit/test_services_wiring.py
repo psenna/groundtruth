@@ -141,3 +141,29 @@ def test_a_failing_log_write_does_not_change_the_query_result(
     (tmp_path / "on" / "state" / "llm").write_text("not a directory")  # mkdir/open will fail
 
     assert svc.query("work", "anything?") == baseline
+
+
+def test_query_with_log_returns_the_id_of_the_log_file(tmp_path: Path, vault_repo: Path) -> None:
+    svc = _services(tmp_path, vault_repo, llm_logging=True, client_override=_ScriptedClient())
+
+    _, log_id = svc.query_with_log("work", "anything?")
+
+    assert log_id is not None and log_id.startswith("query-")
+    assert (tmp_path / "state" / "llm" / f"{log_id}.jsonl").is_file()
+
+
+def test_query_with_log_returns_no_id_when_logging_is_off(tmp_path: Path, vault_repo: Path) -> None:
+    svc = _services(tmp_path, vault_repo, client_override=_ScriptedClient())
+
+    _, log_id = svc.query_with_log("work", "anything?")
+
+    assert log_id is None
+
+
+def test_the_log_record_names_the_vault(tmp_path: Path, vault_repo: Path) -> None:
+    svc = _services(tmp_path, vault_repo, llm_logging=True, client_override=_ScriptedClient())
+
+    _, log_id = svc.query_with_log("work", "anything?")
+
+    first = (tmp_path / "state" / "llm" / f"{log_id}.jsonl").read_text().splitlines()[0]
+    assert json.loads(first)["vault"] == "work"
