@@ -205,3 +205,11 @@ class TestOlderGuidanceComparisons:
         text = load_template(ORGANIZE).lower()
         assert "state the current rule only" in text
         assert "even if the source text does" in text
+
+
+class TestLargeInputGrouping:
+    def test_organize_groups_a_large_input_into_few_substantial_notes(self) -> None:
+        text = load_template(ORGANIZE).lower()
+        assert "a long input" in text
+        assert "does not mean one note per section" in text
+        assert "long enough to stand alone" in text

@@ -48,6 +48,12 @@ with a section each, not two notes. Setup, usage, internals, and troubleshooting
 component belong in that component's note until a section genuinely outgrows it. Three or
 four substantial notes about a project are better than six thin overlapping ones.
 
+**A long input does not mean one note per section.** A long document with many headings
+is still a handful of topics: group its sections by topic into a few substantial notes,
+each with several sections of its own. A section becomes a note of its own only when it is
+long enough to stand alone; a short section belongs in the note of its nearest topic, or in
+an existing note about that subject.
+
 **Do not both write an overview note and split its sections into their own notes.** Pick
 one shape. If the material fits in one note, write one note. Only split off a section into
 its own note when that section is substantial enough to stand alone.
