@@ -175,8 +175,10 @@ let queries = [];
 try {
   const qraw = readFileSync(join(BENCH, "queries.md"), "utf8").replace(/```[\s\S]*?```/g, "");
   // format:  - [G|R] <minPhase> || <question> || expect: <stem, stem>
-  //   G = grounded once phase >= minPhase (refused before); R = always refused
-  queries = [...qraw.matchAll(/^- \[([GR])\]\s+(\d)\s*\|\|\s*(.+?)(?:\s*\|\|\s*expect:\s*(.+))?$/gm)].map((m) => ({
+  //   G = grounded once phase >= minPhase (refused before); R = always refused;
+  //   A = grounded once phase >= minPhase, ambiguous before (an earlier phase already
+  //       supports a reasonable answer): not scored before minPhase
+  queries = [...qraw.matchAll(/^- \[([GRA])\]\s+(\d)\s*\|\|\s*(.+?)(?:\s*\|\|\s*expect:\s*(.+))?$/gm)].map((m) => ({
     kind: m[1], minPhase: Number(m[2]), q: m[3].trim(),
     expect: (m[4] || "").split(",").map((s) => s.trim()).filter(Boolean),
   }));
@@ -188,7 +190,8 @@ const DECLINES = /\b(?:does not|doesn't|do not|don't) (?:contain|include|have|sp
 if (queries.length && !args["no-queries"]) {
   const atPhase = PHASE || 3;
   const rows = await pMap(queries, async (item) => {
-    const wantAnswer = item.kind === "G" && atPhase >= item.minPhase;
+    const ambiguous = item.kind === "A" && atPhase < item.minPhase;
+    const wantAnswer = item.kind !== "R" && atPhase >= item.minPhase;
     const { body } = await api("/query", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ vault: VAULT, question: item.q }),
@@ -199,16 +202,16 @@ if (queries.length && !args["no-queries"]) {
     // An out-of-scope question answered with "the vault does not contain ..." (plus
     // citations of related notes) passes the grounding check, so the API reports an
     // answer, but it states nothing unsupported. Count it as a refusal, flagged soft.
-    const softRefusal = !wantAnswer && outcome === "answer" && DECLINES.test(text);
+    const softRefusal = !ambiguous && !wantAnswer && outcome === "answer" && DECLINES.test(text);
     const gotAnswer = outcome === "answer" && !softRefusal;
-    const correct = wantAnswer === gotAnswer;
+    const correct = ambiguous || wantAnswer === gotAnswer;
     const citeHit = !item.expect.length || item.expect.some((e) => cited.some((c) => c.endsWith(e) || c.split("/").pop() === e));
-    return { q: item.q, kind: wantAnswer ? "grounded" : "refused", outcome, correct, cited, soft_refusal: softRefusal,
+    return { q: item.q, kind: ambiguous ? "ambiguous" : wantAnswer ? "grounded" : "refused", outcome, correct, cited, soft_refusal: softRefusal,
       cite_ok: wantAnswer ? citeHit : true, answer: text.slice(0, 300) };
   }, 3);
   result.queries = {
-    total: rows.length,
-    kind_correct: rows.filter((r) => r.correct).length,
+    total: rows.filter((r) => r.kind !== "ambiguous").length,
+    kind_correct: rows.filter((r) => r.kind !== "ambiguous" && r.correct).length,
     refusals_correct: rows.filter((r) => r.kind === "refused" && r.correct).length,
     refusals_total: rows.filter((r) => r.kind === "refused").length,
     citation_hits: rows.filter((r) => r.kind === "grounded" && r.correct && r.cite_ok).length,
@@ -219,6 +222,8 @@ if (queries.length && !args["no-queries"]) {
   if (wrongRefusal.length) hard(`${wrongRefusal.length} out-of-scope question(s) answered instead of refused: ${wrongRefusal.map((r) => r.q).join(" | ")}`);
   const softRefused = rows.filter((r) => r.soft_refusal);
   if (softRefused.length) soft(`${softRefused.length} out-of-scope question(s) declined in text but answered with citations (counted as refused): ${softRefused.map((r) => r.q).join(" | ")}`);
+  const ambiguousRows = rows.filter((r) => r.kind === "ambiguous");
+  if (ambiguousRows.length) soft(`${ambiguousRows.length} ambiguous query(ies) not scored at this phase: ${ambiguousRows.map((r) => r.q).join(" | ")}`);
   const missCite = rows.filter((r) => r.kind === "grounded" && r.correct && !r.cite_ok);
   if (missCite.length) soft(`${missCite.length} grounded answer(s) did not cite the expected note`);
 }
