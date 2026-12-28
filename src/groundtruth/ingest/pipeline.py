@@ -71,6 +71,11 @@ _SURVEY_STOP_HINT = (
     "Several searches in a row found nothing. If no note is about this subject, "
     "stop searching and answer 'none'."
 )
+# Appended when the model repeats an identical grep (see ReadOnlyTools).
+_SURVEY_REPEAT_HINT = (
+    "You already ran this exact search; the result will not change. Name the notes "
+    "you have found, or answer 'none' if none is about this subject."
+)
 # Bounds on the note-path list shown to the survey agent; the rest is reported
 # as a count, never dropped silently.
 _SURVEY_MAX_PATHS = 300
@@ -324,7 +329,9 @@ class IngestPipeline:
         existing: set[str],
     ) -> str:
         budget = Budget(BudgetLimits.from_limits(config.limits))
-        tools = ReadOnlyTools(vault.vault_dir, budget, stop_hint=_SURVEY_STOP_HINT)
+        tools = ReadOnlyTools(
+            vault.vault_dir, budget, stop_hint=_SURVEY_STOP_HINT, repeat_hint=_SURVEY_REPEAT_HINT
+        )
         outcome = run_agent(client, REDUCE, _survey_prompt(text, existing), tools, budget)
         acc.add_usage("survey", outcome.usage)
         if outcome.status is AgentStatus.EXHAUSTED:

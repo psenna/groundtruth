@@ -38,11 +38,14 @@ class ReadOnlyTools:
         budget: Budget,
         *,
         stop_hint: str | None = None,
+        repeat_hint: str | None = None,
     ) -> None:
         self._root = Path(vault_root).resolve()
         self.budget = budget
         self._stop_hint = stop_hint
+        self._repeat_hint = repeat_hint
         self._empty_streak = 0
+        self._seen_greps: set[tuple[str, str]] = set()
 
     @property
     def schemas(self) -> list[dict[str, Any]]:
@@ -91,6 +94,8 @@ class ReadOnlyTools:
             return f"invalid pattern: {exc}"
 
         base = self._resolve(path)
+        repeated = (pattern, path) in self._seen_greps
+        self._seen_greps.add((pattern, path))
         raw_matches: list[str] = []
         for file in self._iter_markdown(base):
             rel = file.relative_to(self._root).as_posix()
@@ -112,6 +117,8 @@ class ReadOnlyTools:
             text += "\n... [truncated: " + "; ".join(notes) + "]"
         if self._empty_streak >= NO_MATCH_STREAK_FOR_HINT and self._stop_hint:
             text += "\n" + self._stop_hint
+        if repeated and self._repeat_hint:
+            text += "\n" + self._repeat_hint
         return text
 
     def read(self, path: str) -> str:
