@@ -8,6 +8,26 @@
 // and query correctness scored by regex (queries.md). It never judges prose quality.
 
 import { readFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+
+// node:http instead of fetch: fetch gives up after 300 s without response headers,
+// and a recovery run that exhausts its budget can take longer than that.
+function request(url, { method = "GET", headers = {}, body } = {}, capMs = 900000) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = (u.protocol === "https:" ? https : http).request(u, { method, headers }, (res) => {
+      const chunks = [];
+      res.on("data", (c) => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, text: Buffer.concat(chunks).toString("utf8") }));
+    });
+    req.setTimeout(capMs, () => req.destroy(Object.assign(new Error("request cap reached"), { code: "ETIMEDOUT" })));
+    req.on("error", reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,9 +46,8 @@ if (!TARGET || !VAULT || !WAVE) {
 }
 
 async function api(path, opts = {}) {
-  const r = await fetch(TARGET + path, { signal: AbortSignal.timeout(180000), ...opts });
-  const t = await r.text();
-  let body; try { body = JSON.parse(t); } catch { body = t; }
+  const r = await request(TARGET + path, opts);
+  let body; try { body = JSON.parse(r.text); } catch { body = r.text; }
   return { status: r.status, body };
 }
 async function pMap(items, fn, concurrency) {
@@ -154,7 +173,12 @@ const queries = [...qraw.matchAll(/^- \[([GSCR])\]\s+(\d)(?:-(\d))?\s*\|\|\s*(.+
   return { kind: m[1], from: Number(m[2]), to: m[3] ? Number(m[3]) : 9, q: m[4], must, not };
 }).filter((q) => q.from <= WAVE && WAVE <= q.to);
 const rows = await pMap(queries, async (item) => {
-  const { body } = await api("/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vault: VAULT, question: item.q }) });
+  let body;
+  try {
+    ({ body } = await api("/query", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ vault: VAULT, question: item.q }) }));
+  } catch (e) {
+    return { kind: item.kind, q: item.q, ok: false, why: `request failed: ${e.code || e.name}`, outcome: "error", cited: [], answer: "" };
+  }
   const outcome = body?.outcome || (body?.citations !== undefined ? "answer" : "refused");
   const text = body?.text || body?.message || "";
   const answered = outcome === "answer" && !(item.kind === "R" && DECLINES.test(text));
