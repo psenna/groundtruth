@@ -37,6 +37,11 @@ update that note rather than creating a near-duplicate.
 `update_note` on it — fold the new material into what is there. Two notes about
 substantially the same subject is the failure this rule exists to prevent.
 
+**`update_note` replaces the note's whole body.** Write the complete new body: start
+from the note's current text (shown under "Notes that already exist" when the survey
+found the note relevant) and keep everything the new items do not change. A body
+that drops most of the existing text deletes it.
+
 **A different aspect of the same subject is not a different note.** "Go client
 configuration" and "Python client configuration" are one note — *client configuration* —
 with a section each, not two notes. Setup, usage, internals, and troubleshooting of one

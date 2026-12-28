@@ -19,6 +19,7 @@ import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from ..config import VaultConfig
@@ -74,6 +75,10 @@ _SURVEY_STOP_HINT = (
 # as a count, never dropped silently.
 _SURVEY_MAX_PATHS = 300
 _SURVEY_MAX_LISTING_BYTES = 8 * 1024
+# Existing notes whose current text the organize step is shown (an update replaces
+# the whole body, so the model must see what it would replace; §7.5).
+_ORGANIZE_MAX_NOTES = 5
+_ORGANIZE_MAX_NOTE_CHARS = 8000
 
 
 class _StageFailureError(Exception):
@@ -152,8 +157,11 @@ class IngestPipeline:
             note_repo = NoteRepository(vault.vault_dir)
             existing = {note.path for note in note_repo.list_notes()}
 
-            relevant = self._stage(
+            survey_text = self._stage(
                 acc, "retrieval", lambda: self._survey(client, acc, vault, config, text, existing)
+            )
+            relevant = survey_text + _note_texts_for_organize(
+                vault.vault_dir, existing, survey_text
             )
             reduced = self._stage(acc, "llm", lambda: self._reduce(client, acc, schema.raw, text))
             pending: PendingWrites = self._organize_and_validate(
@@ -583,6 +591,36 @@ def _survey_note_listing(existing: Iterable[str]) -> str:
 def _survey_prompt(text: str, existing: Iterable[str]) -> str:
     listing = _survey_note_listing(existing)
     return _SURVEY_INSTRUCTION + "## Notes in the vault\n\n" + listing + "\n\n## Text\n\n" + text
+
+
+def _note_texts_for_organize(vault_dir: Path | str, existing: set[str], survey_text: str) -> str:
+    """The current body of each existing note the survey named, for the organize prompt.
+
+    ``update_note`` replaces a note's whole body, so a model that has not seen the
+    note rewrites it from nothing and loses what was there. Only notes whose path
+    appears in the survey's answer are shown, at most ``_ORGANIZE_MAX_NOTES``, in
+    path order; a note longer than ``_ORGANIZE_MAX_NOTE_CHARS`` is not shown and is
+    marked so the model leaves it alone. Frontmatter is not shown (the system owns it).
+    """
+    named = [p for p in sorted(existing) if p in survey_text][:_ORGANIZE_MAX_NOTES]
+    if not named:
+        return ""
+    repo = NoteRepository(vault_dir)
+    blocks: list[str] = []
+    for path in named:
+        try:
+            body = repo.read(path).body.strip()
+        except GroundtruthError:
+            continue
+        if len(body) > _ORGANIZE_MAX_NOTE_CHARS:
+            blocks.append(
+                f"### {path}\n\n(the text is too long to show here; do not rewrite this note)"
+            )
+        else:
+            blocks.append(f"### {path}\n\n{body}")
+    if not blocks:
+        return ""
+    return "\n\n## Current text of the notes named above\n\n" + "\n\n".join(blocks)
 
 
 def _note_path_listing(existing: set[str]) -> str:

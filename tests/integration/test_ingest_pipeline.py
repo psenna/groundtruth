@@ -766,3 +766,36 @@ class TestSurveyPrompt:
         last_tool_result = str(client.seen[3][-1]["content"])
         assert last_tool_result.startswith("(no matches)")
         assert "answer 'none'" in last_tool_result
+
+
+class TestOrganizeSeesExistingText:
+    def test_organize_prompt_contains_the_body_of_a_note_named_in_the_survey(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        _seed_note(vault, "companies/Old Co.md", "OLD-BODY-MARKER\n")
+        responses = _happy_responses()
+        responses[0] = _text("companies/Old Co.md is the relevant note")
+        client = RecordingClient(responses)
+
+        job = _run(pipeline, vault, client, _config())
+
+        assert job.state is JobState.SUCCEEDED
+        organize_prompt = str(client.seen[2][0]["content"])
+        assert "OLD-BODY-MARKER" in organize_prompt
+
+    def test_organize_prompt_has_no_note_text_when_the_survey_says_none(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        _seed_note(vault, "companies/Old Co.md", "OLD-BODY-MARKER\n")
+        client = RecordingClient(_happy_responses())
+
+        _run(pipeline, vault, client, _config())
+
+        assert "OLD-BODY-MARKER" not in str(client.seen[2][0]["content"])
+
+    def test_organize_template_says_an_update_replaces_the_whole_body(self) -> None:
+        from groundtruth.ingest.prompts import ORGANIZE, load_template
+
+        assert "replaces the note's whole body" in load_template(ORGANIZE)
