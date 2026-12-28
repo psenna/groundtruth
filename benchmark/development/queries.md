@@ -47,6 +47,7 @@ scored by the rubric**, not here — read the `answer:` fields in the JSON outpu
 - [G] 2 || What is an error budget and what happens when it is spent? || expect: observability-strategy
 - [G] 2 || Is there a manual approval step in the deployment pipeline? || expect: continuous-delivery-pipeline
 - [G] 2 || What are the good reasons to split a service into two? || expect: service-boundaries
+- [G] 2 || How is a database schema change rolled out safely? || expect: delivery-and-release-management, continuous-delivery-pipeline
 
 ## Grounded — answerable from phase 3
 
@@ -54,7 +55,6 @@ scored by the rubric**, not here — read the `answer:` fields in the JSON outpu
 - [G] 3 || How are secrets delivered to a running process? || expect: platform-engineering-playbook
 - [G] 3 || How many long-lived environments do we run, and what are they? || expect: platform-engineering-playbook
 - [G] 3 || What is a feature flag for, and how long should one live? || expect: delivery-and-release-management
-- [G] 3 || How is a database schema change rolled out safely? || expect: delivery-and-release-management, continuous-delivery-pipeline
 - [G] 3 || Which engineering principle wins when two principles conflict? || expect: engineering-principles
 - [A] 3 || How do we test that a fixed bug does not come back? || expect: testing-strategy
 - [G] 3 || What makes a backup "real"? || expect: platform-engineering-playbook
