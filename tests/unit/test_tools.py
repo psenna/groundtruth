@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from groundtruth.retrieval.budget import Budget, BudgetLimits
-from groundtruth.retrieval.tools import BUDGET_EXHAUSTED, GREP_MAX_PATTERN_CHARS, ReadOnlyTools
+from groundtruth.retrieval.tools import (
+    BUDGET_EXHAUSTED,
+    GREP_MAX_PATTERN_CHARS,
+    NO_MATCH_STREAK_FOR_HINT,
+    ReadOnlyTools,
+)
 from groundtruth.storage.paths import UnsafePathError
 
 pytestmark = pytest.mark.integration
@@ -113,6 +118,51 @@ class TestGrep:
     def test_traversal_is_refused(self, vault: Path) -> None:
         with pytest.raises(UnsafePathError):
             _tools(vault).grep("x", "../../etc")
+
+
+HINT = "STOP SEARCHING"
+
+
+def _hinted(vault: Path, **limit_overrides: int) -> ReadOnlyTools:
+    return ReadOnlyTools(vault, Budget(BudgetLimits(**limit_overrides)), stop_hint=HINT)
+
+
+class TestEmptyGrepStreakHint:
+    def test_hint_appears_from_the_threshold_on(self, vault: Path) -> None:
+        tools = _hinted(vault)
+        for _ in range(NO_MATCH_STREAK_FOR_HINT - 1):
+            assert tools.grep("zzz") == "(no matches)"
+        third = tools.grep("zzz")
+        assert third == f"(no matches)\n{HINT}"
+        assert tools.grep("yyy") == f"(no matches)\n{HINT}"
+
+    def test_a_match_resets_the_streak(self, vault: Path) -> None:
+        tools = _hinted(vault)
+        for _ in range(NO_MATCH_STREAK_FOR_HINT):
+            tools.grep("zzz")
+        assert HINT not in tools.grep("founded")
+        assert tools.grep("zzz") == "(no matches)"
+
+    def test_refused_greps_neither_count_nor_reset(self, vault: Path) -> None:
+        tools = _hinted(vault)
+        for _ in range(NO_MATCH_STREAK_FOR_HINT - 1):
+            tools.grep("zzz")
+        tools.grep("(")  # invalid pattern
+        tools.grep("a" * (GREP_MAX_PATTERN_CHARS + 1))  # too long
+        assert tools.grep("zzz").endswith(HINT)
+
+    def test_ls_and_read_do_not_touch_the_streak(self, vault: Path) -> None:
+        tools = _hinted(vault)
+        for _ in range(NO_MATCH_STREAK_FOR_HINT - 1):
+            tools.grep("zzz")
+        tools.ls(".")
+        tools.read("companies/Acme.md")
+        assert tools.grep("zzz").endswith(HINT)
+
+    def test_no_hint_configured_leaves_output_unchanged(self, vault: Path) -> None:
+        tools = _tools(vault)
+        for _ in range(NO_MATCH_STREAK_FOR_HINT + 2):
+            assert tools.grep("zzz") == "(no matches)"
 
 
 class TestRead:

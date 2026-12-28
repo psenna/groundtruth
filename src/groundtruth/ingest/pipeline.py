@@ -65,6 +65,11 @@ _SURVEY_INSTRUCTION = (
     "- If a couple of topic searches find no note about this subject, stop and "
     "answer 'none'. An empty or unrelated vault is a normal result.\n\n"
 )
+# Appended to ``(no matches)`` after several empty greps in a row (see ReadOnlyTools).
+_SURVEY_STOP_HINT = (
+    "Several searches in a row found nothing. If no note is about this subject, "
+    "stop searching and answer 'none'."
+)
 # Bounds on the note-path list shown to the survey agent; the rest is reported
 # as a count, never dropped silently.
 _SURVEY_MAX_PATHS = 300
@@ -311,7 +316,7 @@ class IngestPipeline:
         existing: set[str],
     ) -> str:
         budget = Budget(BudgetLimits.from_limits(config.limits))
-        tools = ReadOnlyTools(vault.vault_dir, budget)
+        tools = ReadOnlyTools(vault.vault_dir, budget, stop_hint=_SURVEY_STOP_HINT)
         outcome = run_agent(client, REDUCE, _survey_prompt(text, existing), tools, budget)
         acc.add_usage("survey", outcome.usage)
         if outcome.status is AgentStatus.EXHAUSTED:
