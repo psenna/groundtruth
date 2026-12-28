@@ -15,6 +15,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from .api.app import create_app
+from .api.debug import build_debug_router
 from .api.ingest import build_ingest_router
 from .api.query import build_query_router
 from .api.services import Services
@@ -69,6 +70,7 @@ def build_app(
         build_vaults_router(registry=registry, source_index=source_index),
         build_ingest_router(services),
         build_query_router(services),
+        build_debug_router(services),
         build_web_router(services),
         build_browse_router(services),
     ]
