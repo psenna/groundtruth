@@ -317,7 +317,9 @@ prescribed call structure.
   and restatement.
 - **Organize** — decide per item whether to create a note, update a note, or
   both; link related notes with `[[wikilinks]]`; integrate with what is already
-  stored.
+  stored. An update replaces the note's whole body, so this step is shown the
+  current text of the existing notes the survey found relevant and must carry
+  forward everything the new information does not change.
 - **Conflicts** — when new information contradicts a stored claim, the newer
   value replaces it. The previous value stays recoverable through git history.
   Contradictions are not surfaced to the user (ADR-8).
@@ -343,6 +345,7 @@ with nothing staged:**
 | Note count | At most `max_notes_per_ingest` notes touched (default 10). |
 | Note size | At most `max_note_bytes` per note (default 64 KB). |
 | Link integrity | Every `[[link]]` must resolve to an existing note, or to one created in this same job. |
+| Update shrink | An `update_note` body must keep at least half the length of the existing body (existing bodies under 200 characters are exempt). An update replaces the note, so a much shorter body is lost content, not an edit. |
 | Frontmatter | Present, parseable, and carrying the required keys of §6. |
 
 Constraining by construction — rather than sanitizing bad output — is what keeps
