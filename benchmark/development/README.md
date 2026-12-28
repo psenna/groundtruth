@@ -13,7 +13,7 @@ to catch regressions in groundtruth itself.
 | groundtruth property | how the benchmark exercises it |
 |---|---|
 | grounded, no model knowledge | corpus is fictional; `queries.md` asks things that are *not* in it and must be refused |
-| citations / refusals | every grounded query has an expected citation target; every out-of-scope query must refuse |
+| citations / refusals | every grounded query must come back answered with a citation; every out-of-scope query must refuse |
 | one note per topic (ADR-9) | corpus docs each span several sub-topics; the rubric checks for spray and for cram |
 | no duplicate/overlapping notes | `test-strategy` (P1) vs `testing-strategy` (P3), `branching` (P2) vs `delivery` (P3) deliberately overlap |
 | dedup | the skill re-ingests one P1 doc verbatim in P2 |
