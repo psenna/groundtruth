@@ -471,6 +471,11 @@ Citation(vault="work", path="companies/Acme Corp.md")
     rendered today  ->  [[companies/Acme Corp]]
 ```
 
+A citation the model writes may carry a trailing `.md` (`[[companies/Acme Corp.md]]`):
+that is the same note as `[[companies/Acme Corp]]`, and the model sees paths with the
+extension in `grep` and `read` output. The structured citation and the rendering above
+are unchanged.
+
 The vault is carried even though every MVP query targets exactly one vault (§8.5).
 This costs one unread field now and means cross-vault, if it ever lands, changes
 only the *rendering* — to `[[work:companies/Acme Corp]]` — leaving the model layer,
@@ -504,7 +509,8 @@ in two layers rather than asserted.
 Before an answer is returned:
 
 1. It contains at least one `[[citation]]`.
-2. Every cited note exists on disk in that vault.
+2. Every cited note exists on disk in that vault. A citation is resolved with or
+   without a trailing `.md` (§8.3); the note must exist either way.
 
 **Failing either check downgrades the answer to a refusal.** This catches
 fabricated note names — the cheapest and most common grounding failure.
