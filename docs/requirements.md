@@ -146,7 +146,8 @@ Outside every repo:
 ├── jobs/<job-id>.json            # job records (§12.1)
 ├── index/<vault>.json            # source index: sha → job id, commit sha,
 │                                 #   notes touched, ingested_at
-└── llm/<job-id>.jsonl            # prompt/response log — OFF by default (§12.4)
+└── llm/<id>.jsonl                # prompt/response log: <job-id> (ingest) or
+                                  #   query-<uuid> (query) — OFF by default (§12.4)
 ```
 
 ### 5.1 Rules
@@ -539,7 +540,9 @@ Primary surface. All logic lives beneath it; every other surface is a client.
 | `DELETE /vaults/{name}` | Deregister. Never deletes files on disk. |
 | `POST /ingest` | `(vault, text, source?, wait?)` → job id, or the result when `wait`. |
 | `GET /jobs/{id}` | Job record (§12.1). |
-| `POST /query` | `(vault, question)` → grounded answer or structured refusal. |
+| `POST /query` | `(vault, question)` → grounded answer or structured refusal. With `llm_logging` on, the response also carries `llm_log_id` (§12.4). |
+| `GET /debug/llm-logs` | `(limit?)` → LLM call logs, newest first: `id`, `kind` (`ingest`/`query`), `vault`, time, size. 404 when `llm_logging` is off (§12.4). |
+| `GET /debug/llm-logs/{id}` | The raw log file for one job or query (`application/x-ndjson`, one JSON object per LLM call). 404 when `llm_logging` is off or the id is unknown; 400 when `id` is not `[query-]<32 hex>`. |
 | `GET /notes` | `(vault, path?, tag?)` → note paths and tags. |
 | `GET /notes/{path}` | Note content. |
 | `GET /schema` | `(vault)` → `schema.md` content. |
@@ -692,7 +695,13 @@ ordinary git; resolve by hand.
 - **Structured logs** for every job stage transition.
 - **LLM call logging** — full prompt and response to the state dir, off by
   default, for debugging prompt regressions. Never enabled by default: prompts
-  contain ingested content.
+  contain ingested content and questions. It covers ingest jobs (file named by
+  job id) and queries (`query-<uuid>`; the id is returned as `llm_log_id` in the
+  `/query` response). Every record is passed through redaction (invariant 6).
+  When logging is on, the files are readable through `GET /debug/llm-logs` and
+  `GET /debug/llm-logs/{id}` (§10.1): REST only (not an MCP tool), same
+  authentication as the rest of the API, read-only, and confined to
+  `<state-dir>/llm/`. Retention is not managed: files accumulate until removed.
 
 ---
 
