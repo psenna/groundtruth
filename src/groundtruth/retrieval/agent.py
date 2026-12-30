@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any, Protocol
 
-from ..errors import GroundtruthError
+from ..errors import GroundtruthError, is_transient
 from ..llm.client import ZERO_USAGE, LLMResponse, TokenUsage
 from .budget import Budget
 
@@ -108,6 +108,10 @@ def run_agent(
         try:
             response = client.complete(role, messages, tools=tools.schemas)
         except GroundtruthError as exc:
+            if is_transient(exc):
+                # The model server is down or slow: let the caller's retry policy
+                # decide (§12.2). Turning it into FAILED would make it terminal.
+                raise
             return AgentOutcome(
                 AgentStatus.FAILED, None, transcript, messages, error=str(exc), usage=usage
             )

@@ -24,7 +24,10 @@ class ScriptedClient:
         self._responses = list(responses)
 
     def complete(self, role, messages, **kw):  # type: ignore[no-untyped-def]
-        return self._responses.pop(0)
+        item = self._responses.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
 
 
 def _grep(pattern: str) -> LLMResponse:
@@ -216,3 +219,15 @@ class TestNotesAndSchema:
     def test_get_schema(self, make_client) -> None:  # type: ignore[no-untyped-def]
         client, _ = make_client([])
         assert "## Folders" in client.get("/schema/work").json()["schema_md"]
+
+
+class TestModelServerDown:
+    def test_a_transient_error_is_a_503_never_an_answer(self, make_client) -> None:  # type: ignore[no-untyped-def]
+        from groundtruth.errors import ModelServerConnectionError
+
+        client, _ = make_client(
+            [_grep("founded"), ModelServerConnectionError("could not reach http://llm")]
+        )
+        response = client.post("/query", json={"vault": "work", "question": "When?"})
+        assert response.status_code == 503
+        assert "answer" not in response.json()
