@@ -979,3 +979,28 @@ class TestAgentRunStats:
         assert job.agent_runs["survey"].tripped_limit == "max_wall_clock_s"
         assert "max_wall_clock_s" in (job.error or "")
         assert "max_tool_calls" not in (job.error or "")
+
+
+class TestNoteSummary:
+    """§7.5 Summarize: the tag step's summary line lands in the note's frontmatter (#178)."""
+
+    def test_a_created_note_carries_the_summary(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        responses = _happy_responses()
+        responses[-1] = _text("summary: Vendor company that ships the widget platform.\ncompany")
+        job = _run(pipeline, vault, ScriptedClient(responses), _config())
+
+        assert job.state is JobState.SUCCEEDED
+        text = (vault.vault_dir / "companies" / "Acme Corp.md").read_text()
+        assert "summary: Vendor company that ships the widget platform." in text
+        assert "tags: [company]" in text
+
+    def test_a_tag_reply_without_a_summary_still_succeeds(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        job = _run(pipeline, vault, ScriptedClient(_happy_responses()), _config())
+        assert job.state is JobState.SUCCEEDED
+        assert "summary:" not in (vault.vault_dir / "companies" / "Acme Corp.md").read_text()

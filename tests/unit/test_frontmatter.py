@@ -111,3 +111,26 @@ class TestErrors:
         with pytest.raises(MalformedFrontmatterError) as excinfo:
             parse_note(bad, path="companies/Broken.md")
         assert "companies/Broken.md" in str(excinfo.value)
+
+
+class TestSummary:
+    """§6: an optional one-line ``summary`` for retrieval (#178)."""
+
+    def test_renders_after_tags_and_round_trips(self) -> None:
+        note = _note(summary='Vendor company: ships the "widget" platform, and its contract.')
+        rendered = render_note(note)
+        lines = rendered.splitlines()
+        assert lines[2].startswith("tags:")
+        assert lines[3].startswith("summary:")
+        back = parse_note(rendered, path=note.path)
+        assert back.frontmatter.summary == note.frontmatter.summary
+        assert render_note(back) == rendered
+
+    def test_absent_summary_renders_no_line(self) -> None:
+        assert "summary" not in render_note(_note())
+        assert parse_note(CANONICAL, path="companies/Acme Corp.md").frontmatter.summary is None
+
+    @pytest.mark.parametrize("bad", ["two\nlines", "x" * 301, ""])
+    def test_rejects_multi_line_overlong_or_empty(self, bad: str) -> None:
+        with pytest.raises(ValueError):
+            _note(summary=bad)

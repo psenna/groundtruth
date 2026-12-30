@@ -68,17 +68,21 @@ class NoteRepository:
         target = self._resolve(note.path)
 
         prior_sources: list[str] = []
+        prior_summary: str | None = None
         created = note.frontmatter.created
         if target.is_file() and not target.is_symlink():
             existing = parse_note(target.read_text(encoding="utf-8"), path=note.path)
             created = existing.frontmatter.created
             prior_sources = existing.frontmatter.sources
+            prior_summary = existing.frontmatter.summary
 
         persisted = Note(
             path=note.path,
             frontmatter=NoteFrontmatter(
                 title=note.frontmatter.title,
                 tags=note.frontmatter.tags,
+                # a summary follows the body; an update that brings none keeps the old
+                summary=note.frontmatter.summary or prior_summary,
                 sources=_dedupe([*prior_sources, *note.frontmatter.sources]),
                 created=created,
                 updated=date.today(),

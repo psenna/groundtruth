@@ -10,9 +10,11 @@ committed note's frontmatter (ADR-12).
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from ...errors import MalformedLLMOutputError
+from ...models.note import SUMMARY_MAX_CHARS
 
 TAG = "tag"
 REDUCE = "reduce"
@@ -62,6 +64,43 @@ def parse_tags(raw: str) -> list[str]:
     return tags
 
 
+@dataclass(frozen=True)
+class TagOutput:
+    tags: list[str]
+    #: The note's one-line summary (§6), or ``None`` when the model gave none.
+    summary: str | None
+
+
+_SUMMARY_PREFIX = re.compile(r"^summary\s*:\s*", re.IGNORECASE)
+
+
+def parse_tag_output(raw: str) -> TagOutput:
+    """Parse the tag step's output: an optional ``summary:`` line, then the tags.
+
+    The summary is normalized like a tag is (§7.5): whitespace collapsed to one
+    line, surrounding quotes dropped, cut at a word boundary to the §6 limit. A
+    missing summary is not an error — the note is then described by its first line.
+    """
+    summary: str | None = None
+    tag_lines: list[str] = []
+    for line in raw.splitlines():
+        cleaned = _clean_line(line)
+        if _SUMMARY_PREFIX.match(cleaned):
+            summary = _normalize_summary(_SUMMARY_PREFIX.sub("", cleaned, count=1))
+        else:
+            tag_lines.append(line)
+    return TagOutput(tags=parse_tags("\n".join(tag_lines)), summary=summary)
+
+
+def _normalize_summary(text: str) -> str | None:
+    text = " ".join(text.split()).strip().strip("\"'").strip()
+    if len(text) > SUMMARY_MAX_CHARS:
+        cut = text[: SUMMARY_MAX_CHARS + 1].rsplit(" ", 1)[0]
+        text = cut if cut else text[:SUMMARY_MAX_CHARS]
+        text = text.rstrip(" ,;:-")
+    return text or None
+
+
 def parse_reduced_items(raw: str) -> list[str]:
     """Parse the reduce step's output into kept items, one per line."""
     items = [cleaned for line in raw.splitlines() if (cleaned := _clean_line(line))]
@@ -75,8 +114,10 @@ __all__ = [
     "REDUCE",
     "ROLES",
     "TAG",
+    "TagOutput",
     "load_template",
     "parse_reduced_items",
+    "parse_tag_output",
     "parse_tags",
     "render_prompt",
 ]

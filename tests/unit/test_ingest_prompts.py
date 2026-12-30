@@ -10,6 +10,7 @@ from groundtruth.ingest.prompts import (
     TAG,
     load_template,
     parse_reduced_items,
+    parse_tag_output,
     parse_tags,
     render_prompt,
 )
@@ -125,6 +126,50 @@ class TestTagParsing:
     def test_empty_output_is_rejected_not_coerced(self) -> None:
         with pytest.raises(TerminalError):
             parse_tags("\n\n")
+
+
+class TestTagOutputWithSummary:
+    """§7.5 Summarize: the tag step also returns the note's one-line summary (#178)."""
+
+    def test_summary_line_is_split_from_the_tags(self) -> None:
+        out = parse_tag_output("summary: Vendor company and its contract terms.\ncompany\nvendor")
+        assert out.tags == ["company", "vendor"]
+        assert out.summary == "Vendor company and its contract terms."
+
+    def test_the_prefix_is_case_insensitive_and_may_be_bulleted(self) -> None:
+        out = parse_tag_output("- Summary: About Acme.\ncompany")
+        assert out.summary == "About Acme."
+        assert out.tags == ["company"]
+
+    def test_no_summary_line_gives_none(self) -> None:
+        out = parse_tag_output("company\nvendor")
+        assert out.tags == ["company", "vendor"]
+        assert out.summary is None
+
+    def test_an_empty_summary_gives_none(self) -> None:
+        assert parse_tag_output("summary:\ncompany").summary is None
+
+    def test_whitespace_is_collapsed_and_quotes_stripped(self) -> None:
+        out = parse_tag_output('summary:   "About   Acme\tand  its deals."  \ncompany')
+        assert out.summary == "About Acme and its deals."
+
+    def test_a_long_summary_is_cut_at_a_word_boundary(self) -> None:
+        words = " ".join(["subject"] * 60)  # 479 chars
+        summary = parse_tag_output(f"summary: {words}\ncompany").summary or ""
+        assert len(summary) <= 300
+        assert summary.endswith("subject")
+
+    def test_tags_are_still_validated(self) -> None:
+        with pytest.raises(TerminalError):
+            parse_tag_output("summary: fine\nNot Normalized")
+        with pytest.raises(TerminalError):
+            parse_tag_output("summary: only a summary")
+
+    def test_the_tag_prompt_asks_for_the_summary_line(self) -> None:
+        text = load_template(TAG)
+        assert "summary:" in text
+        assert "at most 30 words" in text
+        assert "no numbers, dates, names" in text
 
 
 class TestReduceParsing:

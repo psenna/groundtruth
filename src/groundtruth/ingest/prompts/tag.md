@@ -42,9 +42,21 @@ Rules:
 - **Let the folder anchor the tags.** A note under `people/` is about a person; one
   under `projects/git-proxy/` is about that project. The path above is a strong signal
   of the primary subject, and the tags should agree with it.
-- Output the tags and **nothing else** — one per line, no numbering, no bullets, no
-  "Tags:" heading, no prose, no reasoning, no parentheses explaining a choice. If you are
-  unsure whether a tag belongs, leave it out.
+- **First line: a one-line summary**, written as `summary: <text>`. It is used to find
+  this note again later, so say what the note is about — its subject and the main things
+  it covers — in plain, direct language: at most 30 words, no numbers, dates, names of
+  people or other details, no preamble.
+- After the summary line, output the tags and **nothing else** — one per line, no
+  numbering, no bullets, no "Tags:" heading, no prose, no reasoning, no parentheses
+  explaining a choice. If you are unsure whether a tag belongs, leave it out.
+
+Example output:
+
+```
+summary: Vendor company that ships the widget platform, and the terms of its contract.
+company
+vendor
+```
 
 ## Note text
 
