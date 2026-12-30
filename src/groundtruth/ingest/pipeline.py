@@ -140,11 +140,11 @@ class IngestPipeline:
 
         prior = self._jobs.load(job_id)
         job = prior or self._jobs.create(JobRecord(id=job_id, vault=vault.name))
-        job = self._jobs.update(
-            job.model_copy(
-                update={"source_sha": sha, "source_bytes": len(text.encode("utf-8"))}
-            ).transitioned_to(JobState.RUNNING)
-        )
+        job = job.model_copy(update={"source_sha": sha, "source_bytes": len(text.encode("utf-8"))})
+        # A retried attempt (§12.2) finds the job still RUNNING from the last one.
+        if job.state is not JobState.RUNNING:
+            job = job.transitioned_to(JobState.RUNNING)
+        job = self._jobs.update(job)
 
         try:
             self._stage(acc, "clean-tree", lambda: self._require_clean(repo))

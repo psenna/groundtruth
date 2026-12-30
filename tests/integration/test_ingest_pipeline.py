@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 from groundtruth.config import Limits, ModelConfig, VaultConfig
-from groundtruth.errors import MalformedLLMOutputError
+from groundtruth.errors import MalformedLLMOutputError, ModelServerConnectionError
 from groundtruth.ingest.dedup import content_hash
 from groundtruth.ingest.pipeline import IngestPipeline
+from groundtruth.jobs.retry import retrying_runner
 from groundtruth.llm.client import LLMResponse, TokenUsage, ToolCall
 from groundtruth.models import JobState, Note, NoteFrontmatter, SourceRecord, Vault
 from groundtruth.storage.frontmatter import parse_note, render_note
@@ -843,3 +844,67 @@ class TestOrganizeSeesExistingText:
         from groundtruth.ingest.prompts import ORGANIZE, load_template
 
         assert "replaces the note's whole body" in load_template(ORGANIZE)
+
+
+class TestTransientLLMErrorsAreRetried:
+    """A model server that is briefly down must not fail the job outright (§12.2, #176)."""
+
+    @staticmethod
+    def _down() -> ModelServerConnectionError:
+        return ModelServerConnectionError("could not reach http://llm/v1/chat/completions")
+
+    def _runner(self, pipeline: IngestPipeline, vault: Vault, client: object, state: Path):
+        def inner(job_id: str):  # type: ignore[no-untyped-def]
+            return _run(pipeline, vault, client, _config())
+
+        return retrying_runner(inner, JobStore(state), sleep=lambda _s: None)
+
+    def test_a_survey_connection_error_is_raised_with_the_tree_clean(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        head = _git(vault.repo_root, "rev-parse", "HEAD")
+        with pytest.raises(ModelServerConnectionError):
+            _run(pipeline, vault, ScriptedClient([self._down()]), _config())
+        assert GitRepo(vault.repo_root).is_clean()
+        assert _git(vault.repo_root, "rev-parse", "HEAD") == head
+
+    def test_the_job_succeeds_when_the_server_is_back_on_the_next_attempt(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, state = env
+        commits_before = int(_git(vault.repo_root, "rev-list", "--count", "HEAD"))
+        client = ScriptedClient([self._down(), *_happy_responses()])
+        job = self._runner(pipeline, vault, client, state)("01JOB")
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.attempts == 2
+        assert job.notes_created == ["companies/Acme Corp.md"]
+        assert int(_git(vault.repo_root, "rev-list", "--count", "HEAD")) == commits_before + 1
+
+    def test_an_organize_connection_error_is_retried_too(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, state = env
+        happy = _happy_responses()
+        # survey and reduce answer, then the server drops during organize
+        client = ScriptedClient([happy[0], happy[1], self._down(), *happy])
+        job = self._runner(pipeline, vault, client, state)("01JOB")
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.attempts == 2
+
+    def test_down_on_every_attempt_fails_retry_exhausted_with_the_tree_clean(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, state = env
+        head = _git(vault.repo_root, "rev-parse", "HEAD")
+        client = ScriptedClient([self._down(), self._down(), self._down()])
+        job = self._runner(pipeline, vault, client, state)("01JOB")
+
+        assert job.state is JobState.FAILED
+        assert job.failure_stage == "retry-exhausted"
+        assert job.attempts == 3
+        assert "could not reach" in (job.error or "")
+        assert GitRepo(vault.repo_root).is_clean()
+        assert _git(vault.repo_root, "rev-parse", "HEAD") == head

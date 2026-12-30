@@ -218,3 +218,38 @@ def test_llm_failure_is_a_failed_outcome() -> None:
     outcome = run_agent(FailingClient(), "answer", "sys", tools, budget)
     assert outcome.status is AgentStatus.FAILED
     assert "bad json" in (outcome.error or "")
+
+
+def test_a_transient_llm_error_is_raised_not_turned_into_a_failure() -> None:
+    # §12.2: a transient error must reach the job retry policy (#176)
+    import pytest
+
+    from groundtruth.errors import ModelServerConnectionError
+
+    class Down:
+        def complete(self, *a: Any, **k: Any) -> LLMResponse:
+            raise ModelServerConnectionError("could not reach http://llm/v1/chat/completions")
+
+    budget = Budget(BudgetLimits(max_tool_calls=10))
+    with pytest.raises(ModelServerConnectionError):
+        run_agent(Down(), "answer", "sys", FakeTools(budget, {}), budget)
+
+
+def test_a_transient_error_after_some_turns_is_raised_too() -> None:
+    import pytest
+
+    from groundtruth.errors import ReadTimeoutError
+
+    class OneThenTimeout:
+        def __init__(self) -> None:
+            self.n = 0
+
+        def complete(self, *a: Any, **k: Any) -> LLMResponse:
+            self.n += 1
+            if self.n == 1:
+                return _call("ls", {})
+            raise ReadTimeoutError("timed out")
+
+    budget = Budget(BudgetLimits(max_tool_calls=10))
+    with pytest.raises(ReadTimeoutError):
+        run_agent(OneThenTimeout(), "answer", "sys", FakeTools(budget, {"ls": lambda: "x"}), budget)
