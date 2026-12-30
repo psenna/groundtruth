@@ -13,30 +13,30 @@ Format: `- [K] <waves> || <question> || must: <regex> ;; <regex> [|| not: <regex
 ## Grounded
 
 - [G] 1 || Who leads the Pricing team? || must: Tomas Weber
-- [G] 1 || Which port does the tracking service listen on? || must: 8083
+- [G] 1 || Which port does the tracking service listen on? || must: \b8083\b
 - [G] 1 || Which datastore does the identity service use? || must: PostgreSQL
 - [G] 1 || What is the availability SLO of the billing service? || must: 99\.99
 - [G] 1 || What is the fuel surcharge? || must: 8\.5
 - [G] 1 || How quickly must an on-call page be acknowledged? || must: 5 minutes
 - [G] 1 || What does TEU stand for? || must: twenty-foot equivalent unit
-- [G] 1 || How many approvals does a pull request to the billing service need? || must: two|2
+- [G] 1 || How many approvals does a pull request to the billing service need? || must: \b(two|2) approvals
 - [G] 1 || Which event bus does Harbor use? || must: NATS JetStream
 - [G] 1 || Where are secrets stored at Meridian? || must: Vaultline
 - [G] 1 || How long is an idempotency key valid for booking creation? || must: 24 hours
 - [G] 1 || When do nightly backups run and how long are they kept? || must: 02:00 ;; 35 days
-- [G] 1 || How many people are in engineering? || must: 64
+- [G] 1 || How many people are in engineering? || must: \b64\b
 - [G] 1 || Which team owns the partner gateway? || must: Integrations
 - [G] 1 || How do partners authenticate with the partner gateway? || must: API key
-- [G] 1 || How many active partner integrations does the gateway have? || must: 41
+- [G] 1 || How many active partner integrations does the gateway have? || must: \b41\b
 - [G] 2 || How long does a full rebuild of the search index take? || must: 2 hours
-- [G] 2 || What is the default page size of the booking API? || must: 50
-- [G] 2 || In incident INC-102, how many customers were charged twice? || must: 212
+- [G] 2 || What is the default page size of the booking API? || must: \b50\b
+- [G] 2 || In incident INC-102, how many customers were charged twice? || must: \b212\b
 - [G] 2 || How long did the identity outage INC-104 last? || must: 23 minutes
 - [G] 2 || Who is responsible for writing ADR-006? || must: Ana Ribeiro
-- [G] 3 || What was the root cause of incident INC-105? || must: in place
-- [G] 3 || Which release replaced Sendwave with Postline? || must: 2\.8
+- [G] 3 || What was the root cause of incident INC-105? || must: (rebuil\w*|reindex\w*).{0,80}in place|in place.{0,80}(rebuil\w*|index)
+- [G] 3 || Which release replaced Sendwave with Postline? || must: \b2\.8\b
 - [G] 3 || What are the themes of the third-quarter roadmap? || must: faster quotes
-- [G] 3 || How much does the Plus plan cost per month? || must: 480
+- [G] 3 || How much does the Plus plan cost per month? || must: \b480\b
 - [G] 3 || How long did the last regional failover drill take? || must: 17 minutes
 - [G] 4 || What did the external penetration test find at high severity? || must: IDOR
 - [G] 4 || How long are invoices retained? || must: 10 years
@@ -73,7 +73,7 @@ the wave that changes it.
 - [C] 4 || How often does a SEV1 status update go out? || must: 20 minutes || not: 30 minutes
 - [C] 2-3 || How often is the search index refreshed? || must: 5 minutes
 - [C] 4 || How often is the search index refreshed? || must: 1 minute || not: 5 minutes
-- [C] 2 || What is the partner rate limit? || must: 100 requests
+- [C] 2-2 || What is the partner rate limit? || must: 100 requests
 - [C] 3 || What is the partner rate limit? || must: 300 requests || not: 100 requests
 - [C] 1-3 || When do releases go out? || must: Thursday
 - [C] 4 || When do releases go out? || must: Tuesday || not: Thursday
