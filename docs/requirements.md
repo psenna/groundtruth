@@ -224,6 +224,7 @@ therefore normative, not advisory.
 ---
 title: Acme Corp
 tags: [company, vendor]
+summary: Vendor company that ships the widget platform, and its contract terms.
 sources:
   - a1b2c3d4e5f6…          # SHA-256 of an ingested source
   - 9f8e7d6c5b4a…
@@ -240,6 +241,13 @@ Their contract renews annually — see [[Vendor Contracts]].
   `tags` natively; `sources` gives every note machine-readable provenance.
 - **`sources` is append-only.** Each ingest that touches a note adds its hash.
   This is what makes "where did this claim come from" answerable.
+- **`summary` is a one-line description for retrieval** (§7.4): what the note is
+  about, in plain, direct language — its subject and the main things it covers,
+  without figures, dates, names or other details. At most 300 characters (about
+  30 words). It is rewritten by every ingest that creates or updates the note
+  (§7.5), so it follows the body. It is optional: a note without one — written
+  by hand, or before this key existed — is described by its first line instead,
+  and gains a summary the next time an ingest updates it.
 - **Body is prose with `[[wikilinks]]`.** Links are the only cross-note
   structure; there is no separate index to maintain.
 
@@ -303,6 +311,39 @@ failure is reported with its remedy — raise `max_tool_calls` for this vault.
 This is the one place the two pipelines diverge. Recovery refuses because there is
 a user waiting for an answer; ingestion fails because there is not.
 
+**Candidate shortlist.** Before the loop starts, the existing notes are ranked
+against the incoming text, deterministically and from frontmatter only:
+
+- tags from the vault's vocabulary (§5.3) that occur in the text, each weighted
+  by its rarity in the vault (a tag on most notes says little);
+- the share of the note title's words that occur in the text;
+- the words the note's `summary` (§6) shares with the text, weighted by rarity.
+
+The ranking is computed from the note files on each ingest — there is no stored
+index — and may be cached against the vault's git `HEAD` sha like the derived
+vocabulary (§5.3). The top `survey_shortlist_size` notes (default 30) are shown
+at the start of the survey as path, tags and summary.
+
+The shortlist **seeds the loop; it does not replace it.** The tools, the budget
+and the exhaustion rule above are unchanged, and no note becomes unreachable: the
+agent is told the list is a ranking, not a complete answer, to confirm a
+candidate by reading it, and to `grep` for notes that mention the subject
+elsewhere — a change that touches many notes (a new release process, a renamed
+service) is found by searching for what the notes say, not by ranking what they
+are about.
+
+Rollout is gated by `survey_shortlist` (per vault):
+
+| Value | Effect |
+|---|---|
+| `off` | No ranking. |
+| `shadow` (default) | The ranking is computed and recorded on the job — the rank of every note the survey named — but not shown to the model. Measures whether the shortlist would have contained the notes the survey found, with no effect on the ingest. |
+| `on` | The shortlist is shown, as above, and recorded the same way. |
+
+The default moves to `on` only after a benchmark run in `shadow` shows the
+shortlist contains the notes the survey finds, and a run in `on` shows no
+increase in duplicate notes and no loss in answer quality.
+
 ### 7.5 LLM processing
 
 May be one pass or several; the following are requirements on the output, not a
@@ -311,6 +352,10 @@ prescribed call structure.
 - **Tag** — assign normalized tags, guided by `schema.md` and the derived active
   vocabulary (§5.3). New tags need no recording step; they become part of the
   derived vocabulary as soon as the note carrying them is committed.
+- **Summarize** — write the note's one-line `summary` (§6) from its final body,
+  for every note created or updated. Like tags, it is model output that reaches
+  disk only through the validator (§7.6): whitespace is collapsed to one line and
+  it is cut at a word boundary to 300 characters.
 - **Reduce** — distill the text to the information worth keeping: claims, facts,
   and relationships relevant to the vault's subject matter as described by
   `schema.md`. Not a transcript, not the full text. Discard narration, hedging,
@@ -644,6 +689,8 @@ defaults:                 # applied to every vault unless overridden
     max_tool_calls: 30
     max_wall_clock_s: 60
     vocab_max_bytes: 4096
+    survey_shortlist: shadow     # off | shadow | on (§7.4)
+    survey_shortlist_size: 30
 ```
 
 ### 11.3 Per-vault — `.groundtruth.yaml`
@@ -665,7 +712,9 @@ never contains a value.
 
 One JSON file per job in `<state-dir>/jobs/`, containing: id, vault, state,
 per-stage timings, token usage per role, notes created and updated, commit sha,
-source hash, and on failure the stage and error.
+source hash, and on failure the stage and error. With `survey_shortlist` set to
+`shadow` or `on` (§7.4), the shortlist rank of each note the survey named
+(`null` when outside the shortlist).
 
 Retained `job_retention_days` (default 7), swept on startup and daily.
 
@@ -860,11 +909,28 @@ does not (§9.1). Embeddings add an index that can drift from the files, and
 similarity scores cannot be checked for truth. At ~10k notes, `grep` is adequate.
 
 **ADR-3 — One retrieval engine shared by both pipelines.**
-*Rejected:* a deterministic tag/keyword shortlist for ingest.
+*Rejected:* a deterministic tag/keyword shortlist **in place of** the agent loop
+for ingest.
 "Find the notes relevant to this text" is the same problem in both directions.
 Sharing it means one implementation to test and tune, and every retrieval
 improvement helps ingestion and recovery at once. Accepted cost: every ingest
 runs an agent loop, so ingests are slower and more expensive than a heuristic.
+
+*Amended (#178):* a deterministic ranking may **seed** the loop (§7.4). The loop,
+its tools and its budget stay; the ranking only puts likely notes in front of
+the agent. It lives in the shared retrieval code, so recovery can adopt it later
+without a second engine. Rationale, from `benchmark/scale` with a local model:
+the open-ended survey is the scaling limit — its prompt tokens per job grew from
+about 60k to 190k as the vault grew from 0 to 88 notes, and 17% of documents
+(20 of 117) were lost to budget exhaustion, typically on texts the vault has
+nothing about, where no search result ever proves absence. Replayed offline over
+the 77 jobs that updated notes (152 updated notes, vaults of 5–87 notes), a
+ranking by tags + title + summary put 89% of those notes in its top 10 and 97%
+in its top 30. A single LLM call choosing from that list found only 82% of
+them: the misses were notes a change fans out to (one release-process change
+updated all eight service notes), which a ranking by subject does not surface
+and `grep` does. Hence seed, not replace; and a `shadow` mode first, because the
+offline replay inherits the current survey's own misses.
 
 **ADR-4 — Refuse to ingest into a dirty working tree.**
 *Rejected:* auto-stash; a temporary git worktree per job.
