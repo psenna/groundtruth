@@ -41,7 +41,12 @@ def build_query_router(services: Services) -> APIRouter:
         vault: str, tag: str | None = None, path: str | None = None
     ) -> list[dict[str, Any]]:
         return [
-            {"path": n.path, "title": n.frontmatter.title, "tags": n.frontmatter.tags}
+            {
+                "path": n.path,
+                "title": n.frontmatter.title,
+                "tags": n.frontmatter.tags,
+                "summary": n.frontmatter.summary,
+            }
             for n in services.list_notes(vault, tag=tag, path_prefix=path)
         ]
 
@@ -53,6 +58,7 @@ def build_query_router(services: Services) -> APIRouter:
             "frontmatter": {
                 "title": note.frontmatter.title,
                 "tags": note.frontmatter.tags,
+                "summary": note.frontmatter.summary,
                 "sources": note.frontmatter.sources,
                 "created": note.frontmatter.created.isoformat(),
                 "updated": note.frontmatter.updated.isoformat(),
