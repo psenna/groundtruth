@@ -40,6 +40,8 @@ class JobResponse(BaseModel):
     llm_unavailable_error: str | None = None
     source_label: str | None = None
     agent_runs: dict[str, AgentRunStats] = {}
+    shortlist_ranks: dict[str, int | None] = {}
+    shortlist_size: int | None = None
     source_sha: str | None = None
     source_bytes: int | None = None
     stage_timings: dict[str, float] = {}
@@ -68,6 +70,8 @@ class JobResponse(BaseModel):
             ),
             source_label=record.source_label,
             agent_runs=record.agent_runs,
+            shortlist_ranks=record.shortlist_ranks,
+            shortlist_size=record.shortlist_size,
             source_sha=record.source_sha,
             source_bytes=record.source_bytes,
             stage_timings=record.stage_timings,

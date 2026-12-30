@@ -39,6 +39,7 @@ from ..models import (
 from ..observability import log_stage
 from ..retrieval.agent import AgentOutcome, AgentStatus, run_agent
 from ..retrieval.budget import Budget, BudgetLimits
+from ..retrieval.shortlist import Candidate, rank_notes, render_shortlist
 from ..retrieval.tools import ReadOnlyTools
 from ..storage.git import GitPushError, GitRepo
 from ..storage.job_store import JobStore
@@ -117,6 +118,9 @@ class _Accum:
     link_downgrades: dict[str, list[str]] = field(default_factory=dict)
     #: Turns and tool calls per agent stage (#177).
     agent_runs: dict[str, AgentRunStats] = field(default_factory=dict)
+    #: §7.4 shortlist rank of each note the survey named (None: outside it).
+    shortlist_ranks: dict[str, int | None] = field(default_factory=dict)
+    shortlist_size: int | None = None
     current: str = "init"
 
     def add_agent_run(self, stage: str, outcome: AgentOutcome, budget: Budget) -> None:
@@ -282,6 +286,8 @@ class IngestPipeline:
                     "token_usage": acc.tokens,
                     "stage_timings": acc.timings,
                     "agent_runs": acc.agent_runs,
+                    "shortlist_ranks": acc.shortlist_ranks,
+                    "shortlist_size": acc.shortlist_size,
                     "link_downgrades": acc.link_downgrades,
                     "error": push_error,
                 }
@@ -324,6 +330,8 @@ class IngestPipeline:
                 "stage_timings": acc.timings,
                 "token_usage": acc.tokens,
                 "agent_runs": acc.agent_runs,
+                "shortlist_ranks": acc.shortlist_ranks,
+                "shortlist_size": acc.shortlist_size,
             }
         )
         log_stage(acc.job_id, acc.vault, stage, "failed", error=message, tokens=_tokens_log(acc))
@@ -365,11 +373,16 @@ class IngestPipeline:
         text: str,
         existing: set[str],
     ) -> str:
+        mode = config.limits.survey_shortlist
+        size = config.limits.survey_shortlist_size
+        ranking = rank_notes(vault.vault_dir, existing, text) if mode != "off" else []
+        shortlist = render_shortlist(ranking[:size]) if mode == "on" else ""
         budget = Budget(BudgetLimits.from_limits(config.limits))
         tools = ReadOnlyTools(
             vault.vault_dir, budget, stop_hint=_SURVEY_STOP_HINT, repeat_hint=_SURVEY_REPEAT_HINT
         )
-        outcome = run_agent(client, REDUCE, _survey_prompt(text, existing), tools, budget)
+        prompt = _survey_prompt(text, existing, shortlist=shortlist)
+        outcome = run_agent(client, REDUCE, prompt, tools, budget)
         acc.add_usage("survey", outcome.usage)
         acc.add_agent_run("survey", outcome, budget)
         if outcome.status is AgentStatus.EXHAUSTED:
@@ -384,7 +397,11 @@ class IngestPipeline:
             raise _StageFailureError(
                 "retrieval", outcome.error or "retrieval failed", rollback=True
             )
-        return outcome.final_text or "none"
+        answer = outcome.final_text or "none"
+        if mode != "off":
+            acc.shortlist_size = size
+            acc.shortlist_ranks = _shortlist_ranks(ranking, existing, answer, size)
+        return answer
 
     def _reduce(self, client: Any, acc: _Accum, schema_md: str, text: str) -> list[str]:
         prompt = render_prompt(REDUCE, schema_md=schema_md, input_text=text)
@@ -640,9 +657,25 @@ def _survey_note_listing(existing: Iterable[str]) -> str:
     return "\n".join(lines)
 
 
-def _survey_prompt(text: str, existing: Iterable[str]) -> str:
+def _survey_prompt(text: str, existing: Iterable[str], *, shortlist: str = "") -> str:
     listing = _survey_note_listing(existing)
-    return _SURVEY_INSTRUCTION + "## Notes in the vault\n\n" + listing + "\n\n## Text\n\n" + text
+    return (
+        _SURVEY_INSTRUCTION
+        + shortlist
+        + "## Notes in the vault\n\n"
+        + listing
+        + "\n\n## Text\n\n"
+        + text
+    )
+
+
+def _shortlist_ranks(
+    ranking: list[Candidate], existing: set[str], survey_text: str, size: int
+) -> dict[str, int | None]:
+    """The 1-based shortlist rank of each note the survey named; None outside it (§12.1)."""
+    rank_of = {c.path: i for i, c in enumerate(ranking[:size], start=1)}
+    named = _notes_named_by_survey(existing, survey_text, max_notes=max(1, len(existing)))
+    return {path: rank_of.get(path) for path in named}
 
 
 def _notes_named_by_survey(
