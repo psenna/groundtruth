@@ -22,8 +22,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from ..errors import GroundtruthError
 from ..models import NoteFrontmatter
 from ..observability import log_stage
+from ..storage.notes import NoteRepository
 from ..storage.paths import UnsafePathError, resolve_in_vault, sanitize_title
 
 if TYPE_CHECKING:
@@ -121,6 +123,9 @@ class PendingWrites:
         return [note.path for note in self.notes]
 
 
+#: Same bound as the organize prompt's note texts (pipeline ``_ORGANIZE_MAX_NOTE_CHARS``).
+_UNSEEN_MAX_CHARS = 40000
+
 #: Returned (not raised) once the budget is spent — mirrors ReadOnlyTools.
 BUDGET_EXHAUSTED = "[budget exhausted: no further tool calls permitted]"
 
@@ -141,9 +146,14 @@ class WriteTools:
         *,
         job_id: str = "",
         vault_name: str = "",
+        shown_paths: set[str] | None = None,
     ) -> None:
         self._root = Path(vault_root).resolve()
         self._existing = set(existing_paths)
+        #: Existing notes whose current text the model has seen. ``None`` disables
+        #: the read-before-write guard. Mutated: a note handed back by the guard
+        #: counts as shown from then on (#175).
+        self._shown = shown_paths
         self.budget = budget
         self.pending = PendingWrites()
         self._job_id = job_id
@@ -170,6 +180,8 @@ class WriteTools:
                 )
             return f"error: a note at {rel!r} was already staged in this job"
         if rel in self._existing:
+            if (unseen := self._unseen(rel)) is not None:
+                return unseen
             self.pending.notes.append(PendingNote(path=rel, body=body, is_new=False))
             log_stage(
                 self._job_id,
@@ -200,8 +212,36 @@ class WriteTools:
             return f"error: {rel!r} was already staged in this job"
         if rel not in self._existing:
             return f"error: no note exists at {rel!r}; use create_note"
+        if (unseen := self._unseen(rel)) is not None:
+            return unseen
         self.pending.notes.append(PendingNote(path=rel, body=body, is_new=False))
         return f"updated {rel}"
+
+    def _unseen(self, rel: str) -> str | None:
+        """Refuse to replace an existing note the model has not seen, handing it the text.
+
+        An update replaces the whole body (§7.5); written blind, it drops what the
+        note held and fails ``update_shrink`` or loses facts. The refusal carries
+        the current body, so the next call can be a real merge.
+        """
+        if self._shown is None or rel in self._shown:
+            return None
+        try:
+            current = NoteRepository(self._root).read(rel).body.strip()
+        except GroundtruthError:
+            return None
+        if len(current) > _UNSEEN_MAX_CHARS:
+            return (
+                f"error: {rel!r} is too long to rewrite in this job; leave it unchanged "
+                "and put the new information in another note or leave it out"
+            )
+        self._shown.add(rel)
+        return (
+            f"error: you have not seen the current text of {rel!r}, and an update "
+            "replaces the whole body. Nothing was staged. Its current text is below; "
+            "call update_note again with a body that keeps what is still true and adds "
+            f"the new information.\n\n{current}"
+        )
 
     def dispatch(self, name: str, arguments: dict[str, Any]) -> str:
         if self.budget is not None:

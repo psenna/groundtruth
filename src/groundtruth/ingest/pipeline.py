@@ -15,6 +15,7 @@ edits.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -83,8 +84,10 @@ _SURVEY_MAX_LISTING_BYTES = 8 * 1024
 # Existing notes whose current text the organize step is shown (an update replaces
 # the whole body, so the model must see what it would replace; §7.5).
 _ORGANIZE_MAX_PATHS = 1000
-_ORGANIZE_MAX_NOTES = 5
-_ORGANIZE_MAX_NOTE_CHARS = 8000
+#: Default cap on notes shown; the pipeline passes the vault's ``max_notes_per_ingest``.
+_ORGANIZE_MAX_NOTES = 10
+#: Above a hub note's size (``services/*`` reach ~10k chars at 120 documents, #175).
+_ORGANIZE_MAX_NOTE_CHARS = 40000
 
 
 class _StageFailureError(Exception):
@@ -166,9 +169,13 @@ class IngestPipeline:
             survey_text = self._stage(
                 acc, "retrieval", lambda: self._survey(client, acc, vault, config, text, existing)
             )
-            relevant = survey_text + _note_texts_for_organize(
-                vault.vault_dir, existing, survey_text
+            note_texts, shown = _organize_note_blocks(
+                vault.vault_dir,
+                existing,
+                survey_text,
+                max_notes=config.limits.max_notes_per_ingest,
             )
+            relevant = survey_text + note_texts
             reduced = self._stage(acc, "llm", lambda: self._reduce(client, acc, schema.raw, text))
             pending: PendingWrites = self._organize_and_validate(
                 acc=acc,
@@ -180,6 +187,7 @@ class IngestPipeline:
                 relevant=relevant,
                 reduced=reduced,
                 existing=existing,
+                shown=set(shown),
                 sha=sha,
                 today=today,
             )
@@ -402,6 +410,7 @@ class IngestPipeline:
         relevant: str,
         reduced: list[str],
         existing: set[str],
+        shown: set[str],
         sha: str,
         today: date,
     ) -> PendingWrites:
@@ -435,7 +444,7 @@ class IngestPipeline:
                 acc,
                 "llm",
                 lambda convo=conversation: self._run_organize_agent(
-                    client, budget, vault, existing, convo, acc
+                    client, budget, vault, existing, shown, convo, acc
                 ),
             )
             pending, messages = drafted
@@ -536,12 +545,16 @@ class IngestPipeline:
         budget: Budget,
         vault: Vault,
         existing: set[str],
+        shown: set[str],
         conversation: str | list[dict[str, Any]],
         acc: _Accum,
     ) -> tuple[PendingWrites, list[dict[str, Any]]]:
+        # ``shown`` is shared across attempts: a note whose text the guard handed
+        # back stays shown for the retry, which continues the same conversation.
         tools = WriteTools(
             vault.vault_dir,
             existing_paths=existing,
+            shown_paths=shown,
             budget=budget,
             job_id=acc.job_id,
             vault_name=vault.name,
@@ -601,20 +614,48 @@ def _survey_prompt(text: str, existing: Iterable[str]) -> str:
     return _SURVEY_INSTRUCTION + "## Notes in the vault\n\n" + listing + "\n\n## Text\n\n" + text
 
 
-def _note_texts_for_organize(vault_dir: Path | str, existing: set[str], survey_text: str) -> str:
-    """The current body of each existing note the survey named, for the organize prompt.
+def _notes_named_by_survey(
+    existing: Iterable[str], survey_text: str, *, max_notes: int = _ORGANIZE_MAX_NOTES
+) -> list[str]:
+    """The existing notes the survey's answer names, in the order it names them.
 
-    ``update_note`` replaces a note's whole body, so a model that has not seen the
-    note rewrites it from nothing and loses what was there. Only notes whose path
-    appears in the survey's answer are shown, at most ``_ORGANIZE_MAX_NOTES``, in
-    path order; a note longer than ``_ORGANIZE_MAX_NOTE_CHARS`` is not shown and is
-    marked so the model leaves it alone. Frontmatter is not shown (the system owns it).
+    A path counts with or without its ``.md`` suffix. Longer paths are matched
+    first, so ``apis/Billing REST API.md`` is not also read as ``apis/Billing``.
     """
-    named = [p for p in sorted(existing) if p in survey_text][:_ORGANIZE_MAX_NOTES]
+    stems = {p: p[:-3] if p.endswith(".md") else p for p in existing}
+    claimed: list[tuple[int, int]] = []
+    first_at: dict[str, int] = {}
+    for path, stem in sorted(stems.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        if not stem:
+            continue
+        for match in re.finditer(re.escape(stem), survey_text):
+            start, end = match.span()
+            before = survey_text[start - 1] if start else " "
+            after = survey_text[end] if end < len(survey_text) else " "
+            if before.isalnum() or before in "/_-" or after.isalnum() or after in "_-":
+                continue
+            if any(a <= start and end <= b for a, b in claimed):
+                continue
+            claimed.append((start, end))
+            first_at.setdefault(path, start)
+    named = sorted(first_at, key=lambda p: (first_at[p], p))
+    return named[: max(0, max_notes)]
+
+
+def _organize_note_blocks(
+    vault_dir: Path | str,
+    existing: set[str],
+    survey_text: str,
+    *,
+    max_notes: int = _ORGANIZE_MAX_NOTES,
+) -> tuple[str, list[str]]:
+    """The organize prompt section with the named notes' text, and the paths shown in full."""
+    named = _notes_named_by_survey(existing, survey_text, max_notes=max_notes)
     if not named:
-        return ""
+        return "", []
     repo = NoteRepository(vault_dir)
     blocks: list[str] = []
+    shown: list[str] = []
     for path in named:
         try:
             body = repo.read(path).body.strip()
@@ -626,9 +667,28 @@ def _note_texts_for_organize(vault_dir: Path | str, existing: set[str], survey_t
             )
         else:
             blocks.append(f"### {path}\n\n{body}")
+            shown.append(path)
     if not blocks:
-        return ""
-    return "\n\n## Current text of the notes named above\n\n" + "\n\n".join(blocks)
+        return "", []
+    return "\n\n## Current text of the notes named above\n\n" + "\n\n".join(blocks), shown
+
+
+def _note_texts_for_organize(
+    vault_dir: Path | str,
+    existing: set[str],
+    survey_text: str,
+    *,
+    max_notes: int = _ORGANIZE_MAX_NOTES,
+) -> str:
+    """The current body of each existing note the survey named, for the organize prompt.
+
+    ``update_note`` replaces a note's whole body, so a model that has not seen the
+    note rewrites it from nothing and loses what was there. Only notes the survey's
+    answer names are shown, at most ``max_notes``, in the order the survey named
+    them; a note longer than ``_ORGANIZE_MAX_NOTE_CHARS`` is not shown and is
+    marked so the model leaves it alone. Frontmatter is not shown (the system owns it).
+    """
+    return _organize_note_blocks(vault_dir, existing, survey_text, max_notes=max_notes)[0]
 
 
 def _note_path_listing(existing: set[str]) -> str:

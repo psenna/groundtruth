@@ -3,11 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from groundtruth.ingest.pipeline import (
+    _ORGANIZE_MAX_NOTE_CHARS,
     _SURVEY_INSTRUCTION,
     _SURVEY_MAX_LISTING_BYTES,
     _SURVEY_MAX_PATHS,
     _note_path_listing,
     _note_texts_for_organize,
+    _notes_named_by_survey,
     _retry_feedback,
     _survey_note_listing,
     _survey_prompt,
@@ -178,18 +180,68 @@ class TestNoteTextsForOrganize:
         root = _vault_with_notes(tmp_path, {"p/A.md": "BODY-A"})
         assert _note_texts_for_organize(root, {"p/A.md"}, "none") == ""
 
-    def test_at_most_five_notes_are_shown(self, tmp_path: Path) -> None:
-        names = {f"p/N{i}.md": f"BODY-{i}" for i in range(7)}
+    def test_at_most_max_notes_are_shown(self, tmp_path: Path) -> None:
+        names = {f"p/N{i:02}.md": f"BODY-{i:02}" for i in range(12)}
         root = _vault_with_notes(tmp_path, names)
-        out = _note_texts_for_organize(root, set(names), " ".join(names))
-        assert sum(f"BODY-{i}" in out for i in range(7)) == 5
+        out = _note_texts_for_organize(root, set(names), " ".join(names), max_notes=10)
+        assert sum(f"BODY-{i:02}" in out for i in range(12)) == 10
 
     def test_a_note_over_the_size_cap_is_not_shown_and_is_marked(self, tmp_path: Path) -> None:
-        root = _vault_with_notes(tmp_path, {"p/Big.md": "x" * 9000})
+        root = _vault_with_notes(tmp_path, {"p/Big.md": "x" * (_ORGANIZE_MAX_NOTE_CHARS + 1)})
         out = _note_texts_for_organize(root, {"p/Big.md"}, "p/Big.md")
         assert "xxxx" not in out
         assert "p/Big.md" in out
         assert "too long to show" in out
+
+    def test_a_hub_note_of_nine_thousand_chars_is_shown_in_full(self, tmp_path: Path) -> None:
+        # services/Billing.md was 9267 chars on benchmark/scale and was rewritten blind (#175)
+        root = _vault_with_notes(tmp_path, {"services/Billing.md": "y" * 9000})
+        out = _note_texts_for_organize(root, {"services/Billing.md"}, "services/Billing.md")
+        assert "y" * 9000 in out
+        assert "too long to show" not in out
+
+    def test_notes_are_shown_in_the_order_the_survey_named_them(self, tmp_path: Path) -> None:
+        names = {f"{d}/N.md": f"BODY-{d}" for d in ("apis", "decisions", "services")}
+        root = _vault_with_notes(tmp_path, names)
+        out = _note_texts_for_organize(
+            root, set(names), "services/N.md, then apis/N.md, then decisions/N.md"
+        )
+        assert out.index("BODY-services") < out.index("BODY-apis") < out.index("BODY-decisions")
+
+    def test_the_cap_keeps_the_first_named_not_the_first_alphabetically(
+        self, tmp_path: Path
+    ) -> None:
+        names = {f"a/N{i}.md": f"BODY-A{i}" for i in range(3)} | {"services/Hub.md": "BODY-HUB"}
+        root = _vault_with_notes(tmp_path, names)
+        survey = "services/Hub.md " + " ".join(f"a/N{i}.md" for i in range(3))
+        out = _note_texts_for_organize(root, set(names), survey, max_notes=2)
+        assert "BODY-HUB" in out
+        assert "BODY-A0" in out
+        assert "BODY-A1" not in out
+
+    def test_a_path_named_without_md_is_matched(self, tmp_path: Path) -> None:
+        root = _vault_with_notes(tmp_path, {"services/Billing.md": "BODY-BILLING"})
+        out = _note_texts_for_organize(root, {"services/Billing.md"}, "see [[services/Billing]]")
+        assert "BODY-BILLING" in out
+
+    def test_a_longer_path_is_not_also_read_as_its_prefix(self, tmp_path: Path) -> None:
+        root = _vault_with_notes(
+            tmp_path, {"apis/Billing.md": "BODY-SHORT", "apis/Billing REST API.md": "BODY-LONG"}
+        )
+        out = _note_texts_for_organize(
+            root, {"apis/Billing.md", "apis/Billing REST API.md"}, "apis/Billing REST API.md"
+        )
+        assert "BODY-LONG" in out
+        assert "BODY-SHORT" not in out
+
+
+class TestNotesShownToOrganize:
+    def test_returns_the_named_paths_in_mention_order_and_capped(self) -> None:
+        existing = {"a/X.md", "b/Y.md", "c/Z.md"}
+        assert _notes_named_by_survey(existing, "c/Z and a/X.md and b/Y", max_notes=2) == [
+            "c/Z.md",
+            "a/X.md",
+        ]
 
 
 def test_the_update_shrink_retry_feedback_points_at_the_current_text() -> None:
