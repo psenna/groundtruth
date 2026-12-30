@@ -1004,3 +1004,98 @@ class TestNoteSummary:
         job = _run(pipeline, vault, ScriptedClient(_happy_responses()), _config())
         assert job.state is JobState.SUCCEEDED
         assert "summary:" not in (vault.vault_dir / "companies" / "Acme Corp.md").read_text()
+
+
+class _RecordingClient(ScriptedClient):
+    def __init__(self, responses: list[LLMResponse | Exception]) -> None:
+        super().__init__(responses)
+        self.prompts: list[str] = []
+
+    def complete(self, role: str, messages: object, **kw: object) -> LLMResponse:
+        if isinstance(messages, list) and messages:
+            content = messages[0].get("content") if isinstance(messages[0], dict) else None
+            self.prompts.append(str(content))
+        return super().complete(role, messages, **kw)
+
+
+class TestSurveyShortlist:
+    """§7.4 candidate shortlist: off / shadow / on, ranks recorded on the job (#178)."""
+
+    def _seed(self, vault: Vault) -> None:
+        notes = {
+            "companies/Acme Corp.md": "Acme was founded in 1996.",
+            "companies/Globex.md": "Globex makes widgets.",
+        }
+        for rel, body in notes.items():
+            target = vault.vault_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                f"---\ntitle: {Path(rel).stem}\ntags: [company]\nsources: []\n"
+                f"created: 2026-01-01\nupdated: 2026-01-01\n---\n\n{body}\n"
+            )
+        _git(vault.repo_root, "add", "-A")
+        _git(vault.repo_root, "commit", "-m", "seed notes")
+
+    def _config(self, mode: str, size: int = 30) -> VaultConfig:
+        cfg = _config()
+        limits = cfg.limits.model_copy(
+            update={"survey_shortlist": mode, "survey_shortlist_size": size}
+        )
+        return cfg.model_copy(update={"limits": limits})
+
+    def _responses(self) -> list[LLMResponse]:
+        happy = _happy_responses()
+        happy[0] = _text("companies/Acme Corp.md")  # the survey names Acme
+        happy[2] = _tool(
+            "update_note", {"path": "companies/Acme Corp.md", "body": "Acme was founded in 1996."}
+        )
+        return happy
+
+    def test_shadow_is_the_default_and_records_ranks_without_showing_the_list(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        self._seed(vault)
+        assert _config().limits.survey_shortlist == "shadow"
+        client = _RecordingClient(self._responses())
+        job = _run(pipeline, vault, client, _config())
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.shortlist_ranks == {"companies/Acme Corp.md": 1}
+        assert "Likely candidates" not in client.prompts[0]
+
+    def test_on_shows_the_shortlist_to_the_survey(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        self._seed(vault)
+        client = _RecordingClient(self._responses())
+        job = _run(pipeline, vault, client, self._config("on"))
+
+        survey_prompt = client.prompts[0]
+        assert "Likely candidates" in survey_prompt
+        assert survey_prompt.index("companies/Acme Corp.md") < survey_prompt.index("## Text")
+        assert "grep" in survey_prompt
+        assert job.shortlist_ranks == {"companies/Acme Corp.md": 1}
+
+    def test_off_ranks_nothing(self, env: tuple[IngestPipeline, Vault, Path]) -> None:
+        pipeline, vault, _ = env
+        self._seed(vault)
+        client = _RecordingClient(self._responses())
+        job = _run(pipeline, vault, client, self._config("off"))
+        assert job.shortlist_ranks == {}
+        assert "Likely candidates" not in client.prompts[0]
+
+    def test_a_named_note_outside_the_shortlist_is_recorded_as_none(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        self._seed(vault)
+        responses = self._responses()
+        responses[0] = _text("companies/Globex.md")  # ranks 2nd: TEXT is about Acme
+        responses[2] = _tool(
+            "update_note", {"path": "companies/Globex.md", "body": "Globex makes widgets."}
+        )
+        job = _run(pipeline, vault, ScriptedClient(responses), self._config("shadow", size=1))
+        assert job.shortlist_ranks == {"companies/Globex.md": None}
+        assert job.shortlist_size == 1

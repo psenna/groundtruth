@@ -29,5 +29,7 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
         "read_max_bytes": 32768,
         "vocab_max_bytes": 4096,
         "organize_max_attempts": 2,
+        "survey_shortlist": "shadow",
+        "survey_shortlist_size": 30,
     },
 }

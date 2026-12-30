@@ -86,6 +86,10 @@ class JobRecord(BaseModel):
 
     #: Turns and tool calls per agent stage (``survey``, ``organize``).
     agent_runs: dict[str, AgentRunStats] = Field(default_factory=dict)
+    #: §7.4 candidate shortlist (``shadow`` / ``on``): the 1-based rank of each note
+    #: the survey named, ``None`` when it fell outside the shortlist; and its size.
+    shortlist_ranks: dict[str, int | None] = Field(default_factory=dict)
+    shortlist_size: int | None = None
     #: The caller's label for the ingested text (``POST /ingest`` ``source_label``).
     source_label: str | None = None
 

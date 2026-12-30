@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -56,6 +56,10 @@ class Limits(BaseModel):
     #: still passes through the validator and the job fails loudly if it is
     #: invalid (ADR-5).
     organize_max_attempts: int = Field(default=2, ge=1)
+    #: Candidate shortlist for the survey (§7.4): ``off``, ``shadow`` (computed and
+    #: recorded on the job, not shown to the model) or ``on`` (shown).
+    survey_shortlist: Literal["off", "shadow", "on"] = "shadow"
+    survey_shortlist_size: int = Field(default=30, ge=1)
 
 
 class VaultConfig(BaseModel):
