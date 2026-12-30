@@ -662,7 +662,10 @@ class TestCollisionCoercion:
         _seed_note(vault, "companies/Acme Corp.md", "Old.\n")
         commits_before = int(_git(vault.repo_root, "rev-list", "--count", "HEAD"))
 
-        client = RecordingClient(_happy_responses())
+        # the survey names the note, so organize was shown it (#175)
+        responses = _happy_responses()
+        responses[0] = _text("companies/Acme Corp.md")
+        client = RecordingClient(responses)
         job = _run(pipeline, vault, client, _config())
 
         assert job.state is JobState.SUCCEEDED
@@ -681,6 +684,47 @@ class TestCollisionCoercion:
 
         fed_back = " ".join(str(m.get("content") or "") for msgs in client.seen for m in msgs)
         assert "collision" not in fed_back
+
+    def test_a_create_over_a_note_organize_never_saw_gets_its_text_back_first(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        # survey says "none", so the existing note's text was not in the prompt (#175)
+        pipeline, vault, _ = env
+        _seed_note(vault, "companies/Acme Corp.md", "Old fact kept.\n")
+        create = _tool(
+            "create_note",
+            {"folder": "companies", "title": "Acme Corp", "body": "Old fact kept. Founded 1996."},
+        )
+        client = RecordingClient(
+            [
+                _text("none"),  # survey
+                _text("- Acme Corp was founded in 1996."),  # reduce
+                create,  # refused: not seen; the current text comes back
+                create,  # now seen: buffered as an update
+                _text("done"),
+                _text("company"),  # tag
+            ]
+        )
+        job = _run(pipeline, vault, client, _config())
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.notes_updated == ["companies/Acme Corp.md"]
+        fed_back = " ".join(str(m.get("content") or "") for msgs in client.seen for m in msgs)
+        assert "have not seen the current text" in fed_back
+        assert "Old fact kept." in fed_back
+
+    def test_an_unseen_note_is_not_replaced_when_the_model_does_not_retry(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        _seed_note(vault, "companies/Acme Corp.md", "Old.\n")
+        head_before = _git(vault.repo_root, "rev-parse", "HEAD")
+
+        job = _run(pipeline, vault, RecordingClient(_happy_responses() * 2), _config())
+
+        assert job.state is JobState.FAILED
+        assert _git(vault.repo_root, "rev-parse", "HEAD") == head_before
+        assert "Old." in (vault.vault_dir / "companies" / "Acme Corp.md").read_text()
 
     def test_a_genuinely_new_note_is_still_created(
         self, env: tuple[IngestPipeline, Vault, Path]

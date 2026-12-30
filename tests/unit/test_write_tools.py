@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -260,3 +261,56 @@ class TestBudget:
         for i in range(50):
             tools.dispatch("create_note", {"folder": "f", "title": f"N{i}", "body": "x"})
         assert len(tools.pending) == 50
+
+
+class TestReadBeforeWrite:
+    """organize may only replace a note whose current text it was shown (#175)."""
+
+    def _vault(self, tmp_path: Path) -> Path:
+        (tmp_path / "services").mkdir()
+        (tmp_path / "services" / "Billing.md").write_text(
+            "---\ntitle: Billing\ntags: [billing]\nsources: []\n"
+            "created: 2026-01-01\nupdated: 2026-01-01\n---\n\nCURRENT BILLING TEXT\n"
+        )
+        return tmp_path
+
+    def test_update_of_a_note_not_shown_returns_its_text_and_stages_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        root = self._vault(tmp_path)
+        tools = WriteTools(root, existing_paths={"services/Billing.md"}, shown_paths=set())
+        msg = tools.update_note("services/Billing.md", "short rewrite")
+        assert msg.startswith("error:")
+        assert "CURRENT BILLING TEXT" in msg
+        assert "tags:" not in msg
+        assert len(tools.pending) == 0
+
+    def test_after_the_text_was_returned_the_update_is_accepted(self, tmp_path: Path) -> None:
+        root = self._vault(tmp_path)
+        shown: set[str] = set()
+        tools = WriteTools(root, existing_paths={"services/Billing.md"}, shown_paths=shown)
+        tools.update_note("services/Billing.md", "short rewrite")
+        assert "services/Billing.md" in shown
+        msg = tools.update_note("services/Billing.md", "CURRENT BILLING TEXT plus more")
+        assert msg.startswith("updated")
+        assert len(tools.pending) == 1
+
+    def test_a_shown_note_is_updated_as_today(self, tmp_path: Path) -> None:
+        root = self._vault(tmp_path)
+        tools = WriteTools(
+            root, existing_paths={"services/Billing.md"}, shown_paths={"services/Billing.md"}
+        )
+        assert tools.update_note("services/Billing.md", "new").startswith("updated")
+
+    def test_a_create_coerced_to_an_update_is_guarded_too(self, tmp_path: Path) -> None:
+        root = self._vault(tmp_path)
+        tools = WriteTools(root, existing_paths={"services/Billing.md"}, shown_paths=set())
+        msg = tools.create_note("services", "Billing", "short rewrite")
+        assert msg.startswith("error:")
+        assert "CURRENT BILLING TEXT" in msg
+        assert len(tools.pending) == 0
+
+    def test_no_guard_when_shown_paths_is_not_given(self, tmp_path: Path) -> None:
+        root = self._vault(tmp_path)
+        tools = WriteTools(root, existing_paths={"services/Billing.md"})
+        assert tools.update_note("services/Billing.md", "new").startswith("updated")
