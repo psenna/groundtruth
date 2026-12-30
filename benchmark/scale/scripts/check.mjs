@@ -103,7 +103,7 @@ const fmt = (v) => (v === null || v === undefined ? "–" : v);
   for (const j of jobs) {
     const { wave: w, key } = jobDoc(j);
     j._wave = w; j._doc = key;
-    const b = (byWave[w] ||= { jobs: 0, created: 0, updated: 0, survey: [], turns: [], calls: [], retrieval_s: [], organize: [], seconds: 0, start: notesSoFar, exhausted: 0 });
+    const b = (byWave[w] ||= { jobs: 0, created: 0, updated: 0, survey: [], turns: [], calls: [], retrieval_s: [], organize: [], seconds: 0, start: notesSoFar, exhausted: 0, sl: { size: null, jobs: 0, named: 0, inside: 0, jobs_all_inside: 0, ranks: [], outside: [] } });
     b.jobs++;
     b.created += j.notes_created?.length || 0;
     b.updated += j.notes_updated?.length || 0;
@@ -117,6 +117,17 @@ const fmt = (v) => (v === null || v === undefined ? "–" : v);
       if (run) { b.turns.push(run.turns); b.calls.push(run.tool_calls); }
     }
     if (j.agent_runs?.survey?.tripped_limit || /budget exhausted/.test(j.error || "")) b.exhausted++;
+    // §7.4 shadow/on shortlist: where the notes the survey named sat in the ranking
+    if (j.shortlist_size && j.state === "succeeded") {
+      const ranks = Object.entries(j.shortlist_ranks || {});
+      b.sl.size = j.shortlist_size; b.sl.jobs++;
+      b.sl.named += ranks.length;
+      const inside = ranks.filter(([, r]) => r !== null);
+      b.sl.inside += inside.length;
+      if (inside.length === ranks.length) b.sl.jobs_all_inside++;
+      b.sl.ranks.push(...inside.map(([, r]) => r));
+      for (const [p, r] of ranks) if (r === null) b.sl.outside.push({ source: key, note: p });
+    }
     b.seconds += sum(Object.values(j.stage_timings || {}));
     notesSoFar += j.notes_created?.length || 0;
     b.end = notesSoFar;
@@ -136,6 +147,7 @@ const fmt = (v) => (v === null || v === undefined ? "–" : v);
       survey_turns_avg: tu.avg, survey_turns_max: tu.max, survey_tool_calls_avg: tc.avg, survey_tool_calls_max: tc.max,
       survey_seconds_avg: rs.avg, survey_seconds_max: rs.max,
       organize_tokens_avg: stats(b.organize).avg,
+      shortlist: b.sl.jobs ? { size: b.sl.size, jobs: b.sl.jobs, named: b.sl.named, inside: b.sl.inside, jobs_all_inside: b.sl.jobs_all_inside, median_rank: b.sl.ranks.length ? [...b.sl.ranks].sort((x, y) => x - y)[Math.floor(b.sl.ranks.length / 2)] : null, outside: b.sl.outside } : null,
       vault_notes_at_start: b.start, vault_notes_at_end: b.end, seconds: Math.round(b.seconds),
     }];
   }));
@@ -151,9 +163,11 @@ const fmt = (v) => (v === null || v === undefined ? "–" : v);
 const { body: noteList } = await api(`/notes?vault=${encodeURIComponent(VAULT)}`);
 const notes = Array.isArray(noteList) ? noteList : [];
 const bodies = {};
+const summaries = {};
 await pMap(notes, async (n) => {
   const { body } = await api(`/notes/${encodeURIComponent(VAULT)}/${encodeURIComponent(n.path)}`);
   bodies[n.path] = body?.body ?? body?.content ?? "";
+  if (body?.frontmatter?.summary) summaries[n.path] = body.frontmatter.summary;
 }, 6);
 const docsSoFar = result.documents_ingested;
 const folderCount = {};
@@ -203,6 +217,7 @@ const likelyDups = dupPairs.filter((p) => !isSameTitleOnly(p));
 const sameTitleOnly = dupPairs.filter(isSameTitleOnly);
 const sizes = notes.map((n) => (bodies[n.path] || "").length).sort((a, b) => a - b);
 result.notes = {
+  with_summary: Object.keys(summaries).length,
   count: notes.length, documents_ingested: docsSoFar, notes_per_document: Number((notes.length / Math.max(1, docsSoFar)).toFixed(2)),
   by_folder: folderCount, undeclared_folder: undeclared, bad_tags: badTags, thin_under_400_chars: thin,
   size_chars: { min: sizes[0] ?? 0, median: sizes[Math.floor(sizes.length / 2)] ?? 0, max: sizes[sizes.length - 1] ?? 0 },
@@ -255,12 +270,17 @@ const line = "─".repeat(78);
 console.log(`${line}\nscale benchmark — vault ${VAULT} — after wave ${WAVE}\n${line}`);
 for (const [w, b] of Object.entries(result.ingest)) {
   console.log(`wave ${w} ingest : ${b.succeeded}/${b.documents} docs ok, ${b.failed} failed, ${b.deduplicated} dedup, ${b.resubmissions} resubmitted | notes +${b.notes_created} ~${b.notes_updated} | vault ${b.vault_notes_at_start}→${b.vault_notes_at_end} notes | ${b.seconds}s`);
+  if (b.shortlist) {
+    const s = b.shortlist;
+    console.log(`     shortlist : named notes in top ${s.size}: ${s.inside}/${s.named}${s.named ? ` (${Math.round(100 * s.inside / s.named)}%)` : ""} | jobs with all inside ${s.jobs_all_inside}/${s.jobs} | median rank ${fmt(s.median_rank)}`);
+    for (const o of s.outside) console.log(`       outside: ${o.source} → ${o.note}`);
+  }
   console.log(`        survey : tokens avg ${fmt(b.survey_tokens_avg)} max ${fmt(b.survey_tokens_max)} | turns avg ${fmt(b.survey_turns_avg)} max ${fmt(b.survey_turns_max)} | tool calls avg ${fmt(b.survey_tool_calls_avg)} max ${fmt(b.survey_tool_calls_max)} | ${fmt(b.survey_seconds_avg)}s avg ${fmt(b.survey_seconds_max)}s max | budget exhausted ${b.survey_budget_exhausted} (n=${b.survey_samples})`);
 }
 for (const f of result.failures) console.log(`  ✗ ${f.source} [${f.stage}] ${f.error}`);
 console.log(`tokens      : ${Object.entries(result.tokens).map(([k, v]) => `${k} ${v}`).join("  ")}`);
 const nn = result.notes;
-console.log(`notes       : ${nn.count} from ${nn.documents_ingested} docs (${nn.notes_per_document}/doc) | size min/med/max ${nn.size_chars.min}/${nn.size_chars.median}/${nn.size_chars.max}`);
+console.log(`notes       : ${nn.count} from ${nn.documents_ingested} docs (${nn.notes_per_document}/doc) | size min/med/max ${nn.size_chars.min}/${nn.size_chars.median}/${nn.size_chars.max} | with summary ${nn.with_summary}/${nn.count}`);
 console.log(`folders     : ${Object.entries(nn.by_folder).map(([k, v]) => `${k} ${v}`).join("  ")}`);
 console.log(`structure   : undeclared ${nn.undeclared_folder.length} | bad-tags ${nn.bad_tags.length} | thin ${nn.thin_under_400_chars.length} | dangling ${nn.dangling.length} | orphans ${nn.orphans.length} | dup-pairs ${nn.likely_duplicates.length} | tags ${nn.distinct_tags} (${nn.tags_used_once} used once)`);
 for (const p of nn.likely_duplicates.slice(0, 12)) console.log(`  ≈ ${p.a}  ~  ${p.b}  (title ${p.title_similarity}, text ${p.text_overlap})`);

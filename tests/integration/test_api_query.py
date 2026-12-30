@@ -212,6 +212,12 @@ class TestNotesAndSchema:
         assert "founded in 1996" in body["body"]
         assert body["frontmatter"]["tags"] == ["company", "vendor"]
 
+    def test_notes_expose_the_summary(self, make_client) -> None:  # type: ignore[no-untyped-def]
+        # §6 (#178): the one-line summary is readable through the API; null when absent
+        client, _ = make_client([])
+        assert client.get("/notes?vault=work").json()[0]["summary"] is None
+        assert client.get("/notes/work/companies/Acme.md").json()["frontmatter"]["summary"] is None
+
     def test_traversal_is_refused(self, make_client) -> None:  # type: ignore[no-untyped-def]
         client, _ = make_client([])
         assert client.get("/notes/work/../../etc/passwd").status_code in (400, 404)
