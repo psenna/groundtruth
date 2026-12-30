@@ -620,6 +620,7 @@ server:
   mcp_endpoint: /mcp
 state_dir: /var/lib/groundtruth
 job_retention_days: 7
+llm_unavailable_timeout_s: 86400   # how long an ingest waits for a down LLM (§12.2); 0 = fail as other transient errors
 
 vaults:                   # registry: name → repo root
   work: /data/work-repo
@@ -677,13 +678,37 @@ recorded and the vault's queue proceeds to the next job.
 | Transient — retry ×2 | Terminal — fail now |
 |---|---|
 | Connection refused (local model server restarting) | Write-validator rejection (§7.6) |
-| HTTP 429 / 502 / 503 | Git conflict or non-fast-forward |
+| HTTP 429 / 502 / 503 / 504 | Git conflict or non-fast-forward |
 | Read timeout | Dirty working tree (§7.1) |
 | | Malformed or unparseable LLM output |
 
 Retrying is worth the complexity specifically because a local-first design leans
 on a model server that restarts and OOMs. Retrying a validator rejection would
 not be — it fails identically the second time.
+
+**An ingest waits while the LLM is unavailable.** Unavailable means the model
+server could not be reached, timed out, or answered 502 / 503 / 504. For those
+errors the two short retries above are not enough: a model server restart takes
+minutes, and every job queued behind it would fail the same way, losing the
+caller's input. Instead:
+
+- The whole job is attempted again, with a capped exponential backoff (5 s,
+  doubling, at most 60 s between attempts). Nothing is resumed: each attempt
+  starts from the beginning and the one that hit the outage committed nothing
+  (one ingest = one commit, all-or-nothing).
+- The job stays `running` and keeps its place: **the vault's queue does not start
+  the next job** while it waits, since that job would hit the same outage and
+  order within a vault is preserved (§4.4). Other vaults are not affected.
+- The wait is visible: the job record carries since when it has been waiting for
+  the LLM, the last error, and the attempt count. The web UI shows it.
+- The wait is bounded by `llm_unavailable_timeout_s` (default 24 h). When it runs
+  out the job fails with `failure_stage: retry-exhausted` and the last error.
+  `0` turns waiting off and the job fails after the two short retries.
+
+HTTP 429 is not unavailability — the server is up and asked to slow down — and
+stays on the short retry path. Queries (`/query`) never wait: a person is waiting
+for the answer and nothing is queued, so a query fails at once with the error.
+Terminal errors and budget exhaustion never wait.
 
 ### 12.3 Retraction
 
