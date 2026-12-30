@@ -35,6 +35,7 @@ def _config(
     raw_archive: bool = True,
     max_tool_calls: int = 30,
     organize_max_attempts: int = 2,
+    max_wall_clock_s: int = 60,
 ) -> VaultConfig:
     return VaultConfig(
         raw_archive=raw_archive,
@@ -45,7 +46,7 @@ def _config(
             max_notes_per_ingest=10,
             max_note_bytes=65536,
             max_tool_calls=max_tool_calls,
-            max_wall_clock_s=60,
+            max_wall_clock_s=max_wall_clock_s,
             grep_max_matches=50,
             grep_max_bytes=65536,
             read_max_bytes=32768,
@@ -908,3 +909,47 @@ class TestTransientLLMErrorsAreRetried:
         assert "could not reach" in (job.error or "")
         assert GitRepo(vault.repo_root).is_clean()
         assert _git(vault.repo_root, "rev-parse", "HEAD") == head
+
+
+class TestAgentRunStats:
+    """#177: the job record says how many turns and tool calls each agent stage used."""
+
+    def test_a_successful_job_records_survey_and_organize_runs_and_its_label(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        job = _run(pipeline, vault, ScriptedClient(_happy_responses()), _config())
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.source_label == "acme.txt"
+        survey, organize = job.agent_runs["survey"], job.agent_runs["organize"]
+        assert (survey.turns, survey.tool_calls, survey.tripped_limit) == (1, 0, None)
+        assert (organize.turns, organize.tool_calls, organize.tripped_limit) == (2, 1, None)
+
+    def test_a_survey_exhausted_on_tool_calls_says_so(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        grep = LLMResponse(
+            role="x",
+            model="m",
+            text=None,
+            tool_calls=[ToolCall(id="c", name="grep", arguments={"pattern": "acme"})],
+        )
+        job = _run(pipeline, vault, ScriptedClient([grep] * 5), _config(max_tool_calls=2))
+
+        assert job.state is JobState.FAILED
+        assert job.agent_runs["survey"].tripped_limit == "max_tool_calls"
+        assert job.agent_runs["survey"].tool_calls == 2
+        assert "max_tool_calls" in (job.error or "")
+
+    def test_a_survey_exhausted_on_wall_clock_names_that_limit(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        job = _run(pipeline, vault, ScriptedClient([]), _config(max_wall_clock_s=0))
+
+        assert job.state is JobState.FAILED
+        assert job.agent_runs["survey"].tripped_limit == "max_wall_clock_s"
+        assert "max_wall_clock_s" in (job.error or "")
+        assert "max_tool_calls" not in (job.error or "")

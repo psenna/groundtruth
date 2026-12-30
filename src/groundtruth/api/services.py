@@ -75,7 +75,7 @@ class Services:
             problem(422, f"vault {vault_name!r} is not registered")
 
         job_id = uuid.uuid4().hex
-        self.job_store.create(JobRecord(id=job_id, vault=vault_name))
+        self.job_store.create(JobRecord(id=job_id, vault=vault_name, source_label=source_label))
         self._pending[job_id] = _PendingIngest(vault=vault, text=text, source_label=source_label)
         self.queue.submit(vault_name, job_id)
 

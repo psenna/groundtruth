@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from ..models import JobRecord, JobState, TokenCounts
+from ..models import AgentRunStats, JobRecord, JobState, TokenCounts
 from ..redaction import redact
 from .services import Services
 
@@ -36,6 +36,8 @@ class JobResponse(BaseModel):
     notes_updated: list[str] = []
     attempts: int = 1
     attempt_errors: list[str] = []
+    source_label: str | None = None
+    agent_runs: dict[str, AgentRunStats] = {}
     source_sha: str | None = None
     source_bytes: int | None = None
     stage_timings: dict[str, float] = {}
@@ -58,6 +60,8 @@ class JobResponse(BaseModel):
             notes_updated=record.notes_updated,
             attempts=record.attempts,
             attempt_errors=[redact(e) for e in record.attempt_errors],
+            source_label=record.source_label,
+            agent_runs=record.agent_runs,
             source_sha=record.source_sha,
             source_bytes=record.source_bytes,
             stage_timings=record.stage_timings,

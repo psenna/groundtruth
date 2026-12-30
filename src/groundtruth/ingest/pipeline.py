@@ -27,6 +27,7 @@ from ..config import VaultConfig
 from ..errors import GitConflictError, GroundtruthError, MalformedLLMOutputError, is_transient
 from ..llm.client import LLMResponse
 from ..models import (
+    AgentRunStats,
     JobRecord,
     JobState,
     Note,
@@ -36,7 +37,7 @@ from ..models import (
     Vault,
 )
 from ..observability import log_stage
-from ..retrieval.agent import AgentStatus, run_agent
+from ..retrieval.agent import AgentOutcome, AgentStatus, run_agent
 from ..retrieval.budget import Budget, BudgetLimits
 from ..retrieval.tools import ReadOnlyTools
 from ..storage.git import GitPushError, GitRepo
@@ -106,7 +107,18 @@ class _Accum:
     timings: dict[str, float] = field(default_factory=dict)
     #: §7.6 terminal link downgrades: note path -> stripped link targets.
     link_downgrades: dict[str, list[str]] = field(default_factory=dict)
+    #: Turns and tool calls per agent stage (#177).
+    agent_runs: dict[str, AgentRunStats] = field(default_factory=dict)
     current: str = "init"
+
+    def add_agent_run(self, stage: str, outcome: AgentOutcome, budget: Budget) -> None:
+        """Record one agent run; organize's retries share a budget, so turns add up."""
+        prior = self.agent_runs.get(stage, AgentRunStats())
+        self.agent_runs[stage] = AgentRunStats(
+            tool_calls=budget.tool_calls,
+            turns=prior.turns + outcome.turns,
+            tripped_limit=budget.tripped_limit if outcome.status is AgentStatus.EXHAUSTED else None,
+        )
 
     def add_usage(self, role: str, usage: Any) -> None:
         """Merge one usage record into the running total for ``role``."""
@@ -140,7 +152,13 @@ class IngestPipeline:
 
         prior = self._jobs.load(job_id)
         job = prior or self._jobs.create(JobRecord(id=job_id, vault=vault.name))
-        job = job.model_copy(update={"source_sha": sha, "source_bytes": len(text.encode("utf-8"))})
+        job = job.model_copy(
+            update={
+                "source_sha": sha,
+                "source_bytes": len(text.encode("utf-8")),
+                "source_label": source_label,
+            }
+        )
         # A retried attempt (§12.2) finds the job still RUNNING from the last one.
         if job.state is not JobState.RUNNING:
             job = job.transitioned_to(JobState.RUNNING)
@@ -255,6 +273,7 @@ class IngestPipeline:
                     "notes_updated": updated,
                     "token_usage": acc.tokens,
                     "stage_timings": acc.timings,
+                    "agent_runs": acc.agent_runs,
                     "link_downgrades": acc.link_downgrades,
                     "error": push_error,
                 }
@@ -296,6 +315,7 @@ class IngestPipeline:
                 "error": message,
                 "stage_timings": acc.timings,
                 "token_usage": acc.tokens,
+                "agent_runs": acc.agent_runs,
             }
         )
         log_stage(acc.job_id, acc.vault, stage, "failed", error=message, tokens=_tokens_log(acc))
@@ -343,11 +363,13 @@ class IngestPipeline:
         )
         outcome = run_agent(client, REDUCE, _survey_prompt(text, existing), tools, budget)
         acc.add_usage("survey", outcome.usage)
+        acc.add_agent_run("survey", outcome, budget)
         if outcome.status is AgentStatus.EXHAUSTED:
+            limit = budget.tripped_limit or "max_tool_calls"
             raise _StageFailureError(
                 "retrieval",
-                "retrieval budget exhausted; failing the job rather than risk a "
-                "duplicate note (§7.4). Raise max_tool_calls for this vault.",
+                f"retrieval budget exhausted ({limit}); failing the job rather than risk a "
+                f"duplicate note (§7.4). Raise {limit} for this vault.",
                 rollback=True,
             )
         if outcome.status is AgentStatus.FAILED:
@@ -561,6 +583,7 @@ class IngestPipeline:
         )
         outcome = run_agent(client, ORGANIZE, conversation, tools, budget)
         acc.add_usage("organize", outcome.usage)
+        acc.add_agent_run("organize", outcome, budget)
         if outcome.status is AgentStatus.EXHAUSTED:
             raise _StageFailureError("llm", "organize budget exhausted", rollback=True)
         if outcome.status is AgentStatus.FAILED:

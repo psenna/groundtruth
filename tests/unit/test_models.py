@@ -235,3 +235,30 @@ class TestAnswerAndRefusal:
     def test_refusal_rejects_other_reasons(self) -> None:
         with pytest.raises(ValidationError):
             Refusal(reason="just_because")  # type: ignore[arg-type]
+
+
+class TestJobAgentRuns:
+    """#177: per-stage agent stats and the source label on the job record."""
+
+    def test_defaults_are_empty_and_old_records_still_load(self) -> None:
+        from groundtruth.models import JobRecord
+
+        old = JobRecord.model_validate({"id": "j", "vault": "v", "state": "succeeded"})
+        assert old.agent_runs == {}
+        assert old.source_label is None
+
+    def test_round_trip(self) -> None:
+        from groundtruth.models import AgentRunStats, JobRecord
+
+        job = JobRecord(
+            id="j",
+            vault="v",
+            source_label="wave1/a.md",
+            agent_runs={
+                "survey": AgentRunStats(tool_calls=30, turns=31, tripped_limit="max_tool_calls")
+            },
+        )
+        again = JobRecord.model_validate_json(job.model_dump_json())
+        assert again.agent_runs["survey"].tripped_limit == "max_tool_calls"
+        assert again.agent_runs["survey"].turns == 31
+        assert again.source_label == "wave1/a.md"
