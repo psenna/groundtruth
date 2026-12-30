@@ -49,9 +49,10 @@ Check after every wave, not only at the end: the queries active at wave W are th
 
 ## Reading the report
 
-- **`ingest`** line per wave: `survey avg/max` is the number to watch as the vault grows. A flat curve means survey cost does not depend on vault size; a rising one is the scaling limit.
-- **`notes`**: `notes/doc` near 1 is healthy for this corpus (many short documents on one topic each). Far above 1 means fragmentation; far below means documents were folded together. `likely duplicates` lists note pairs to read by hand.
-- **`queries`**: any failure is listed with why — `missing` (right kind, wrong content), `old value present` (a superseded value leaked), `refused` (over-refusal), `answered an out-of-scope question`.
+- **`ingest`** line per wave: documents of that wave (the outcome of each document's last attempt), failures, dedup hits, resubmissions, notes created/updated, and the vault size at the start and end of the wave. Jobs are assigned to a wave by `source_label` (`wave<N>/<file>`, set by `run.mjs`); a server that does not return the label is matched by `source_sha` against the corpus.
+- **`survey`** line per wave: tokens, model turns, tool calls and seconds per job, averaged over that wave's jobs whose survey ran (a job that failed before its first LLM call is not a sample), plus how many jobs exhausted the survey budget. Turns and tool calls need a server that records `agent_runs` on the job; otherwise they show `–`. A flat curve across waves means survey cost does not depend on vault size; a rising one is the scaling limit. Tokens overstate cost on a server with prefix caching; the seconds column does not.
+- **`notes`**: `notes/doc` over documents actually ingested. Near 1 is healthy for this corpus; far above means fragmentation, far below means documents were folded together. `likely duplicates` lists note pairs to read by hand; pairs with similar titles and no shared text (e.g. `Q3 roadmap` / `Q4 roadmap`) are listed on their own line and not flagged.
+- **`queries`**: any failure is listed with why: `missing` (right kind, wrong content), `old value present` (a superseded value leaked), `refused` (over-refusal), `answered an out-of-scope question`. The JSON keeps the full answer text. `--skip-queries` reports ingest and notes only.
 - Recovery is non-deterministic: rerun a failing query before concluding anything.
 
 Faithfulness of note prose is still a human judgement; this benchmark does not replace the rubric in `benchmark/development`.

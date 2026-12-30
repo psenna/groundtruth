@@ -7,6 +7,7 @@
 // note structure (folders, thin notes, orphans, dangling links, likely duplicates)
 // and query correctness scored by regex (queries.md). It never judges prose quality.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -41,7 +42,7 @@ const TARGET = (args.target || process.env.GT || "").replace(/\/$/, "");
 const VAULT = args.vault;
 const WAVE = Number(args.wave);
 if (!TARGET || !VAULT || !WAVE) {
-  console.error("usage: node check.mjs --target <url> --vault <name> --wave N [--json out.json]");
+  console.error("usage: node check.mjs --target <url> --vault <name> --wave N [--json out.json] [--skip-queries]");
   process.exit(2);
 }
 
@@ -69,36 +70,81 @@ const result = { target: TARGET, vault: VAULT, wave: WAVE, when: new Date().toIS
 const flag = (m) => result.flags.push(m);
 
 // --- 1. ingest jobs ---------------------------------------------------------------
+// A job is assigned to a wave by its source_label ("wave<N>/<file>"); a server that
+// does not return the label falls back to matching source_sha against the corpus.
+const DOCS = JSON.parse(readFileSync(join(BENCH, "docs.json"), "utf8"));
+const docBySha = {};
+for (const d of DOCS) {
+  // dup_of names the file of the document a verbatim re-ingest repeats
+  const orig = d.dup_of ? DOCS.find((x) => x.file === d.dup_of && !x.dup_of) : d;
+  if (!orig) continue;
+  const { file, wave } = orig;
+  let text; try { text = readFileSync(join(BENCH, "corpus", `wave-${wave}`, file), "utf8"); } catch { continue; }
+  const sha = createHash("sha256").update(text).digest("hex");
+  (docBySha[sha] ||= []).push(d);
+}
+const jobDoc = (j) => {
+  const m = (j.source_label || "").match(/^wave(\d)\/(.+)$/);
+  if (m) return { wave: Number(m[1]), key: j.source_label };
+  const ds = docBySha[j.source_sha] || [];
+  // a verbatim re-ingest shares its original's hash: a dedup hit is the later one
+  const d = j.deduplicated ? ds[ds.length - 1] : ds[0];
+  return d ? { wave: d.wave, key: `wave${d.wave}/${d.file}` } : { wave: 0, key: j.source_sha || j.id };
+};
 const { body: jobsBody } = await api("/jobs?limit=500");
 const jobs = (Array.isArray(jobsBody) ? jobsBody : []).filter((j) => j.vault === VAULT)
   .sort((a, b) => (a.started_at || "").localeCompare(b.started_at || ""));
+const stats = (xs) => xs.length ? { avg: Math.round(sum(xs) / xs.length), max: Math.max(...xs), n: xs.length } : { avg: null, max: null, n: 0 };
+const fmt = (v) => (v === null || v === undefined ? "–" : v);
 {
   let notesSoFar = 0;
   const byWave = {};
+  const lastByDoc = {};
   for (const j of jobs) {
-    const w = Number((j.source_label || "").match(/^wave(\d)/)?.[1] || 0);
-    const b = (byWave[w] ||= { jobs: 0, ok: 0, failed: 0, dedup: 0, created: 0, updated: 0, survey: [], organize: [], seconds: 0, notes_before: [] });
+    const { wave: w, key } = jobDoc(j);
+    j._wave = w; j._doc = key;
+    const b = (byWave[w] ||= { jobs: 0, created: 0, updated: 0, survey: [], turns: [], calls: [], retrieval_s: [], organize: [], seconds: 0, start: notesSoFar, exhausted: 0 });
     b.jobs++;
-    if (j.state === "succeeded") b.ok++; else if (j.state === "failed") b.failed++;
-    if (j.deduplicated) b.dedup++;
     b.created += j.notes_created?.length || 0;
     b.updated += j.notes_updated?.length || 0;
-    b.survey.push(tokens(j.token_usage?.survey));
-    b.organize.push(tokens(j.token_usage?.organize));
-    b.notes_before.push(notesSoFar);
+    // only jobs whose survey actually ran: a job that failed before its first LLM call is not a cost sample
+    const st = tokens(j.token_usage?.survey);
+    if (st > 0) {
+      b.survey.push(st);
+      b.organize.push(tokens(j.token_usage?.organize));
+      if (j.stage_timings?.retrieval !== undefined) b.retrieval_s.push(j.stage_timings.retrieval);
+      const run = j.agent_runs?.survey;
+      if (run) { b.turns.push(run.turns); b.calls.push(run.tool_calls); }
+    }
+    if (j.agent_runs?.survey?.tripped_limit || /budget exhausted/.test(j.error || "")) b.exhausted++;
     b.seconds += sum(Object.values(j.stage_timings || {}));
     notesSoFar += j.notes_created?.length || 0;
+    b.end = notesSoFar;
+    lastByDoc[key] = j;
   }
-  result.ingest = Object.fromEntries(Object.entries(byWave).map(([w, b]) => [w, {
-    jobs: b.jobs, succeeded: b.ok, failed: b.failed, deduplicated: b.dedup, notes_created: b.created, notes_updated: b.updated,
-    survey_tokens_total: sum(b.survey), survey_tokens_avg: Math.round(sum(b.survey) / b.jobs),
-    survey_tokens_max: Math.max(...b.survey), organize_tokens_avg: Math.round(sum(b.organize) / b.jobs),
-    avg_notes_in_vault_at_ingest: Math.round(sum(b.notes_before) / b.jobs), seconds: Math.round(b.seconds),
-  }]));
-  result.failures = jobs.filter((j) => j.state === "failed").map((j) => ({ source: j.source_label, stage: j.failure_stage, error: (j.error || "").slice(0, 160) }));
+  // per document, the outcome of its last attempt
+  const docs = Object.values(lastByDoc);
+  result.ingest = Object.fromEntries(Object.entries(byWave).map(([w, b]) => {
+    const mine = docs.filter((j) => j._wave === Number(w));
+    const sv = stats(b.survey), tu = stats(b.turns), tc = stats(b.calls), rs = stats(b.retrieval_s.map((x) => Math.round(x)));
+    return [w, {
+      jobs: b.jobs, documents: mine.length, resubmissions: b.jobs - mine.length,
+      succeeded: mine.filter((j) => j.state === "succeeded").length, failed: mine.filter((j) => j.state === "failed").length,
+      deduplicated: mine.filter((j) => j.deduplicated).length, survey_budget_exhausted: b.exhausted,
+      notes_created: b.created, notes_updated: b.updated,
+      survey_tokens_avg: sv.avg, survey_tokens_max: sv.max, survey_samples: sv.n,
+      survey_turns_avg: tu.avg, survey_turns_max: tu.max, survey_tool_calls_avg: tc.avg, survey_tool_calls_max: tc.max,
+      survey_seconds_avg: rs.avg, survey_seconds_max: rs.max,
+      organize_tokens_avg: stats(b.organize).avg,
+      vault_notes_at_start: b.start, vault_notes_at_end: b.end, seconds: Math.round(b.seconds),
+    }];
+  }));
+  result.documents_ingested = docs.filter((j) => j.state === "succeeded" && !j.deduplicated && j._wave <= WAVE).length;
+  result.failures = docs.filter((j) => j.state === "failed").map((j) => ({ source: j._doc, stage: j.failure_stage, error: (j.error || "").slice(0, 160) }));
   result.tokens = {};
   for (const j of jobs) for (const [k, v] of Object.entries(j.token_usage || {})) result.tokens[k] = (result.tokens[k] || 0) + tokens(v);
   if (jobs.some((j) => j.state === "queued" || j.state === "running")) flag("ingest still in progress");
+  if (result.failures.length) flag(`${result.failures.length} document(s) not ingested`);
 }
 
 // --- 2. notes ---------------------------------------------------------------------
@@ -109,7 +155,7 @@ await pMap(notes, async (n) => {
   const { body } = await api(`/notes/${encodeURIComponent(VAULT)}/${encodeURIComponent(n.path)}`);
   bodies[n.path] = body?.body ?? body?.content ?? "";
 }, 6);
-const docsSoFar = JSON.parse(readFileSync(join(BENCH, "docs.json"), "utf8")).filter((d) => d.wave <= WAVE && !d.dup_of).length;
+const docsSoFar = result.documents_ingested;
 const folderCount = {};
 const undeclared = [], badTags = [], thin = [];
 for (const n of notes) {
@@ -151,18 +197,22 @@ for (let i = 0; i < notes.length; i++) for (let j = i + 1; j < notes.length; j++
   const tj = jac(titleW[a], titleW[b]), bj = jac(sh[a], sh[b]);
   if (tj >= 0.6 || bj >= 0.3) dupPairs.push({ a, b, title_similarity: Number(tj.toFixed(2)), text_overlap: Number(bj.toFixed(2)) });
 }
+// similar titles with no shared text (e.g. "Q3 roadmap" / "Q4 roadmap") are listed, not flagged
+const isSameTitleOnly = (p) => p.text_overlap < 0.05 && p.title_similarity >= 0.6;
+const likelyDups = dupPairs.filter((p) => !isSameTitleOnly(p));
+const sameTitleOnly = dupPairs.filter(isSameTitleOnly);
 const sizes = notes.map((n) => (bodies[n.path] || "").length).sort((a, b) => a - b);
 result.notes = {
   count: notes.length, documents_ingested: docsSoFar, notes_per_document: Number((notes.length / Math.max(1, docsSoFar)).toFixed(2)),
   by_folder: folderCount, undeclared_folder: undeclared, bad_tags: badTags, thin_under_400_chars: thin,
   size_chars: { min: sizes[0] ?? 0, median: sizes[Math.floor(sizes.length / 2)] ?? 0, max: sizes[sizes.length - 1] ?? 0 },
   distinct_tags: Object.keys(tagUse).length, tags_used_once: Object.entries(tagUse).filter(([, c]) => c === 1).length,
-  dangling, orphans, likely_duplicates: dupPairs,
+  dangling, orphans, likely_duplicates: likelyDups, similar_titles_no_shared_text: sameTitleOnly,
 };
 if (undeclared.length) flag(`${undeclared.length} note(s) in an undeclared folder`);
 if (dangling.length) flag(`${dangling.length} dangling wikilink(s)`);
 if (thin.length) flag(`${thin.length} note(s) under 400 characters`);
-if (dupPairs.length) flag(`${dupPairs.length} likely duplicate pair(s)`);
+if (likelyDups.length) flag(`${likelyDups.length} likely duplicate pair(s)`);
 
 // --- 3. queries ---------------------------------------------------------------------
 const qraw = readFileSync(join(BENCH, "queries.md"), "utf8");
@@ -171,7 +221,7 @@ const queries = [...qraw.matchAll(/^- \[([GSCR])\]\s+(\d)(?:-(\d))?\s*\|\|\s*(.+
   const must = (rest.match(/must:\s*(.+?)(?:\s*\|\|\s*not:|$)/)?.[1] || "").split(/\s*;;\s*/).filter(Boolean);
   const not = rest.match(/not:\s*(.+)$/)?.[1];
   return { kind: m[1], from: Number(m[2]), to: m[3] ? Number(m[3]) : 9, q: m[4], must, not };
-}).filter((q) => q.from <= WAVE && WAVE <= q.to);
+}).filter((q) => q.from <= WAVE && WAVE <= q.to && !args["skip-queries"]);
 const rows = await pMap(queries, async (item) => {
   let body;
   try {
@@ -192,7 +242,7 @@ const rows = await pMap(queries, async (item) => {
     if (missing.length) why = `missing: ${missing.join(" ; ")}`;
     if (leaked) why += `${why ? " | " : ""}old value present`;
   }
-  return { kind: item.kind, q: item.q, ok, why, outcome, cited: (body?.citations || []).map((c) => c.path), answer: text.slice(0, 280) };
+  return { kind: item.kind, q: item.q, ok, why, outcome, cited: (body?.citations || []).map((c) => c.path), answer: text };
 }, 3);
 const byKind = {};
 for (const r of rows) { const b = (byKind[r.kind] ||= { total: 0, ok: 0 }); b.total++; if (r.ok) b.ok++; }
@@ -204,7 +254,8 @@ if (leakedRows.length) flag(`${leakedRows.length} answer(s) still carry a supers
 const line = "─".repeat(78);
 console.log(`${line}\nscale benchmark — vault ${VAULT} — after wave ${WAVE}\n${line}`);
 for (const [w, b] of Object.entries(result.ingest)) {
-  console.log(`wave ${w} ingest : ${b.succeeded}/${b.jobs} ok, ${b.deduplicated} dedup | notes +${b.notes_created} ~${b.notes_updated} | survey avg ${b.survey_tokens_avg} max ${b.survey_tokens_max} (vault ~${b.avg_notes_in_vault_at_ingest} notes) | ${b.seconds}s`);
+  console.log(`wave ${w} ingest : ${b.succeeded}/${b.documents} docs ok, ${b.failed} failed, ${b.deduplicated} dedup, ${b.resubmissions} resubmitted | notes +${b.notes_created} ~${b.notes_updated} | vault ${b.vault_notes_at_start}→${b.vault_notes_at_end} notes | ${b.seconds}s`);
+  console.log(`        survey : tokens avg ${fmt(b.survey_tokens_avg)} max ${fmt(b.survey_tokens_max)} | turns avg ${fmt(b.survey_turns_avg)} max ${fmt(b.survey_turns_max)} | tool calls avg ${fmt(b.survey_tool_calls_avg)} max ${fmt(b.survey_tool_calls_max)} | ${fmt(b.survey_seconds_avg)}s avg ${fmt(b.survey_seconds_max)}s max | budget exhausted ${b.survey_budget_exhausted} (n=${b.survey_samples})`);
 }
 for (const f of result.failures) console.log(`  ✗ ${f.source} [${f.stage}] ${f.error}`);
 console.log(`tokens      : ${Object.entries(result.tokens).map(([k, v]) => `${k} ${v}`).join("  ")}`);
@@ -213,6 +264,7 @@ console.log(`notes       : ${nn.count} from ${nn.documents_ingested} docs (${nn.
 console.log(`folders     : ${Object.entries(nn.by_folder).map(([k, v]) => `${k} ${v}`).join("  ")}`);
 console.log(`structure   : undeclared ${nn.undeclared_folder.length} | bad-tags ${nn.bad_tags.length} | thin ${nn.thin_under_400_chars.length} | dangling ${nn.dangling.length} | orphans ${nn.orphans.length} | dup-pairs ${nn.likely_duplicates.length} | tags ${nn.distinct_tags} (${nn.tags_used_once} used once)`);
 for (const p of nn.likely_duplicates.slice(0, 12)) console.log(`  ≈ ${p.a}  ~  ${p.b}  (title ${p.title_similarity}, text ${p.text_overlap})`);
+if (nn.similar_titles_no_shared_text.length) console.log(`  (similar titles, no shared text — not flagged: ${nn.similar_titles_no_shared_text.map((p) => `${p.a} / ${p.b}`).join("; ")})`);
 console.log(`queries     : ${result.queries.passed}/${result.queries.total} | ${Object.entries(byKind).map(([k, v]) => `${k} ${v.ok}/${v.total}`).join("  ")}`);
 for (const r of result.queries.failures) console.log(`  ✗ [${r.kind}] ${r.q} — ${r.why}`);
 if (result.flags.length) console.log(`flags       : ${result.flags.join(" | ")}`);
