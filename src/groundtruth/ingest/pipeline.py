@@ -48,7 +48,15 @@ from .archive import set_commit_sha, write_archive
 from .commit_message import format_commit_message
 from .dedup import check_dedup, content_hash, mark_deduped
 from .links import check_links, downgrade_links, extract_links
-from .prompts import ORGANIZE, REDUCE, TAG, parse_reduced_items, parse_tags, render_prompt
+from .prompts import (
+    ORGANIZE,
+    REDUCE,
+    TAG,
+    TagOutput,
+    parse_reduced_items,
+    parse_tag_output,
+    render_prompt,
+)
 from .schema import Schema, load_schema
 from .validator import ValidationRejectionError, validate
 from .vocabulary import derive_vocabulary
@@ -391,8 +399,8 @@ class IngestPipeline:
         vocab: str,
         text: str,
         note_path: str,
-    ) -> list[str]:
-        """Tag one note from its own body (§7.5). Called per note after organize,
+    ) -> TagOutput:
+        """Tag and summarize one note from its own body (§7.5). Called per note after organize,
         so a note is tagged for what it says, not for the whole source doc. The
         note's own path is passed in so its tags stay anchored to its home topic
         rather than drifting toward the last-touching ingest (#115).
@@ -408,7 +416,7 @@ class IngestPipeline:
         for attempt in range(1, _TAG_ATTEMPTS + 1):
             response = self._complete(client, TAG, messages, acc)
             try:
-                return parse_tags(response.text or "")
+                return parse_tag_output(response.text or "")
             except MalformedLLMOutputError as exc:
                 if attempt == _TAG_ATTEMPTS:
                     raise _StageFailureError("llm", str(exc), rollback=True) from exc
@@ -728,11 +736,12 @@ def _note_path_listing(existing: set[str]) -> str:
     return "\n".join(lines)
 
 
-def _stamp(note: PendingNote, tags: list[str], sha: str, today: date) -> PendingNote:
+def _stamp(note: PendingNote, tagged: TagOutput, sha: str, today: date) -> PendingNote:
     return note.with_frontmatter(
         NoteFrontmatter(
             title=note.title or _stem(note.path),
-            tags=tags,
+            tags=tagged.tags,
+            summary=tagged.summary,
             sources=[sha],
             created=today,
             updated=today,
@@ -790,8 +799,9 @@ _RETRY_HINTS: dict[str, str] = {
 _TAG_ATTEMPTS = 2
 
 _TAG_RETRY = (
-    "That was not a usable tag list: {error}. Reply with ONLY the tags — one per "
-    "line, lowercase and hyphen-separated, no prose, no numbering, no parentheses."
+    "That was not a usable tag list: {error}. Reply with the 'summary: ...' line, then "
+    "ONLY the tags — one per line, lowercase and hyphen-separated, no prose, no "
+    "numbering, no parentheses."
 )
 
 _NO_WRITES_FEEDBACK = (

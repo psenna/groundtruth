@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, field_validator
 
 #: Normalized tag: lowercase words separated by single hyphens (spec §5.3).
 _TAG_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+#: Longest ``summary`` kept in frontmatter (spec §6).
+SUMMARY_MAX_CHARS = 300
 #: Lowercase hex SHA-256 digest.
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -18,6 +20,9 @@ class NoteFrontmatter(BaseModel):
 
     title: str
     tags: list[str]
+    #: One-line description of what the note is about, for retrieval (§6, §7.4).
+    #: Optional: hand-written notes and notes written before #178 have none.
+    summary: str | None = None
     #: Append-only list of SHA-256 hashes of the sources this note draws on.
     sources: list[str]
     created: date
@@ -33,6 +38,17 @@ class NoteFrontmatter(BaseModel):
                     "separated by single hyphens (no spaces, uppercase or underscores)"
                 )
         return tags
+
+    @field_validator("summary")
+    @classmethod
+    def _summary_is_one_short_line(cls, summary: str | None) -> str | None:
+        if summary is None:
+            return None
+        if not summary.strip() or "\n" in summary or "\r" in summary:
+            raise ValueError("summary must be a single non-empty line")
+        if len(summary) > SUMMARY_MAX_CHARS:
+            raise ValueError(f"summary is longer than {SUMMARY_MAX_CHARS} characters")
+        return summary
 
     @field_validator("sources")
     @classmethod

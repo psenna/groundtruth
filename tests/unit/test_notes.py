@@ -139,3 +139,22 @@ class TestSymlinkSafety:
         (repo.root / "linked").symlink_to(outside)
         repo.write(_note("real.md"))
         assert {n.path for n in repo.list_notes()} == {"real.md"}
+
+
+class TestSummary:
+    """§6: ``summary`` follows the body; an update without one keeps the old (#178)."""
+
+    def _with_summary(self, summary: str | None) -> Note:
+        note = _note("n.md")
+        return note.model_copy(
+            update={"frontmatter": note.frontmatter.model_copy(update={"summary": summary})}
+        )
+
+    def test_a_new_summary_replaces_the_old(self, repo: NoteRepository) -> None:
+        repo.write(self._with_summary("Old subject."))
+        assert repo.write(self._with_summary("New subject.")).frontmatter.summary == "New subject."
+        assert repo.read("n.md").frontmatter.summary == "New subject."
+
+    def test_an_update_without_a_summary_keeps_the_prior_one(self, repo: NoteRepository) -> None:
+        repo.write(self._with_summary("Old subject."))
+        assert repo.write(self._with_summary(None)).frontmatter.summary == "Old subject."

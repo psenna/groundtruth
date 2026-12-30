@@ -17,7 +17,7 @@ from ..models import Note, NoteFrontmatter
 
 _DELIM = "---"
 #: Fixed key order in rendered frontmatter (spec §6).
-_KEY_ORDER = ("title", "tags", "sources", "created", "updated")
+_KEY_ORDER = ("title", "tags", "summary", "sources", "created", "updated")
 
 
 class FrontmatterError(TerminalError):
@@ -52,6 +52,8 @@ def render_note(note: Note) -> str:
         _dump_scalar_line("title", fm.title),
         f"tags: [{', '.join(fm.tags)}]",
     ]
+    if fm.summary is not None:
+        lines.append(_dump_scalar_line("summary", fm.summary))
     if fm.sources:
         lines.append("sources:")
         lines.extend(f"  - {sha}" for sha in fm.sources)
