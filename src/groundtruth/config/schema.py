@@ -99,3 +99,6 @@ class GlobalConfig(BaseModel):
     #: big context can exceed a minute (a timed-out call is retried, so a job that
     #: hits this consistently fails after ~3x this value).
     llm_timeout_s: float = Field(default=60.0, gt=0)
+    #: How long an ingest job waits for an unavailable LLM before failing (§12.2).
+    #: ``0`` turns waiting off: the job fails after the two short transient retries.
+    llm_unavailable_timeout_s: float = Field(default=86400.0, ge=0)

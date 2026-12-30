@@ -13,7 +13,10 @@ terminal. Failing loudly beats retrying blindly.
 from __future__ import annotations
 
 #: HTTP status codes worth retrying (spec §12.2): rate limit + transient gateway errors.
-TRANSIENT_HTTP_STATUS = frozenset({429, 502, 503})
+TRANSIENT_HTTP_STATUS = frozenset({429, 502, 503, 504})
+
+#: The gateway statuses that mean the model server is down, not just busy (§12.2).
+UNAVAILABLE_HTTP_STATUS = frozenset({502, 503, 504})
 
 
 class GroundtruthError(Exception):
@@ -44,7 +47,7 @@ class ReadTimeoutError(TransientError):
 
 
 class TransientHTTPError(TransientError):
-    """An upstream returned a retryable HTTP status (429/502/503)."""
+    """An upstream returned a retryable HTTP status (429/502/503/504)."""
 
     def __init__(self, status_code: int, message: str = "", *, stage: str | None = None) -> None:
         if status_code not in TRANSIENT_HTTP_STATUS:
@@ -60,7 +63,7 @@ class TransientHTTPError(TransientError):
 
 
 class TerminalHTTPError(TerminalError):
-    """An upstream returned a non-retryable HTTP status (not 429/502/503)."""
+    """An upstream returned a non-retryable HTTP status (not 429/502/503/504)."""
 
     def __init__(self, status_code: int, message: str = "", *, stage: str | None = None) -> None:
         super().__init__(message or f"HTTP {status_code}", stage=stage)
@@ -98,3 +101,16 @@ def is_transient(exc: BaseException) -> bool:
     if isinstance(exc, GroundtruthError):
         return isinstance(exc, TransientError)
     return isinstance(exc, _TRANSIENT_BUILTINS)
+
+
+def is_llm_unavailable(exc: BaseException) -> bool:
+    """``True`` when the model server is down rather than busy (spec §12.2).
+
+    An ingest waits these out instead of failing: unreachable, timed out, or a
+    502 / 503 / 504. A 429 is transient but not unavailability — the server is up.
+    """
+    if isinstance(exc, TransientHTTPError):
+        return exc.status_code in UNAVAILABLE_HTTP_STATUS
+    if isinstance(exc, ModelServerConnectionError | ReadTimeoutError):
+        return True
+    return not isinstance(exc, GroundtruthError) and isinstance(exc, _TRANSIENT_BUILTINS)

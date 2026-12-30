@@ -13,6 +13,7 @@ from groundtruth.errors import (
     TransientError,
     TransientHTTPError,
     WriteValidationError,
+    is_llm_unavailable,
     is_transient,
 )
 
@@ -83,3 +84,40 @@ class TestTransientHTTPError:
     def test_rejects_non_transient_status(self) -> None:
         with pytest.raises(ValueError):
             TransientHTTPError(404)
+
+
+class TestLLMUnavailable:
+    """§12.2: the errors an ingest waits out (#174)."""
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            ModelServerConnectionError("refused"),
+            ReadTimeoutError("timeout"),
+            TransientHTTPError(502),
+            TransientHTTPError(503),
+            TransientHTTPError(504),
+            ConnectionRefusedError(),
+            TimeoutError(),
+        ],
+    )
+    def test_unreachable_timeout_and_gateway_errors_are_unavailability(
+        self, exc: Exception
+    ) -> None:
+        assert is_llm_unavailable(exc)
+
+    @pytest.mark.parametrize(
+        "exc",
+        [
+            TransientHTTPError(429),
+            WriteValidationError("bad"),
+            MalformedLLMOutputError("x"),
+            GroundtruthError("bare"),
+            ValueError("x"),
+        ],
+    )
+    def test_a_rate_limit_and_terminal_errors_are_not(self, exc: Exception) -> None:
+        assert not is_llm_unavailable(exc)
+
+    def test_504_is_transient(self) -> None:
+        assert is_transient(TransientHTTPError(504))

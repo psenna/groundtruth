@@ -146,6 +146,9 @@ config:
   # take minutes, and a timed-out call is retried (~3x this value before a job
   # fails).
   llm_timeout_s: 60
+  # How long an ingest job waits for an unreachable LLM (connection refused,
+  # timeout, 502/503/504) before failing (§12.2). 0 = fail after two short retries.
+  llm_unavailable_timeout_s: 86400
   vaults:
     work: /data/work
   defaults:

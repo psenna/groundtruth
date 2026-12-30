@@ -163,3 +163,27 @@ class TestLLMTimeout:
         )
         with pytest.raises(ValidationError):
             load_global_config(cli_config=cfg_path, environ={})
+
+
+class TestLLMUnavailableTimeout:
+    """§12.2: how long an ingest waits for a down LLM (#174)."""
+
+    def test_defaults_to_a_day(self, tmp_path: Path) -> None:
+        cfg_path = _write(tmp_path / "config.yaml", {"state_dir": str(tmp_path / "state")})
+        cfg = load_global_config(cli_config=cfg_path, environ={})
+        assert cfg.llm_unavailable_timeout_s == 86400.0
+
+    def test_zero_turns_waiting_off(self, tmp_path: Path) -> None:
+        cfg_path = _write(
+            tmp_path / "config.yaml",
+            {"state_dir": str(tmp_path / "state"), "llm_unavailable_timeout_s": 0},
+        )
+        assert load_global_config(cli_config=cfg_path, environ={}).llm_unavailable_timeout_s == 0
+
+    def test_rejects_negative(self, tmp_path: Path) -> None:
+        cfg_path = _write(
+            tmp_path / "config.yaml",
+            {"state_dir": str(tmp_path / "state"), "llm_unavailable_timeout_s": -1},
+        )
+        with pytest.raises(ValidationError):
+            load_global_config(cli_config=cfg_path, environ={})

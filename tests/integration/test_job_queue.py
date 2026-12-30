@@ -149,3 +149,49 @@ class TestShutdown:
         queue.shutdown(drain=True, timeout=5)
         assert store.load("a").state is JobState.SUCCEEDED
         assert store.load("b").state is JobState.SUCCEEDED
+
+
+class TestWaitingForTheLLM:
+    """§12.2 / §4.4: a job waiting for a down LLM holds its vault's queue only (#174)."""
+
+    def test_the_next_job_in_the_vault_waits_and_another_vault_runs(self, store: JobStore) -> None:
+        from groundtruth.errors import ModelServerConnectionError
+        from groundtruth.jobs.retry import retrying_runner
+
+        llm_up = threading.Event()
+        waiting = threading.Event()
+        started: list[str] = []
+
+        def inner(job_id: str) -> JobRecord:
+            job = store.load(job_id)
+            if job.state is JobState.QUEUED:
+                started.append(job_id)
+                job = store.update(job.transitioned_to(JobState.RUNNING))
+            if job.vault == "work" and not llm_up.is_set():
+                raise ModelServerConnectionError("could not reach llm")
+            return store.update(job.transitioned_to(JobState.SUCCEEDED))
+
+        def sleep(_seconds: float) -> None:
+            waiting.set()
+            llm_up.wait(5)
+
+        queue = JobQueue(
+            store, retrying_runner(inner, store, sleep=sleep, unavailable_timeout_s=3600)
+        )
+        _seed(store, "a", "work")
+        _seed(store, "b", "work")
+        _seed(store, "c", "personal")
+        queue.submit("work", "a")
+        queue.submit("work", "b")
+        assert waiting.wait(5)
+        queue.submit("personal", "c")
+
+        assert queue.wait("c", timeout=5).state is JobState.SUCCEEDED
+        assert "b" not in started  # held behind the waiting job, order kept
+        assert store.load("a").state is JobState.RUNNING
+        assert store.load("a").llm_unavailable_since is not None
+
+        llm_up.set()
+        assert queue.wait("a", timeout=5).state is JobState.SUCCEEDED
+        assert queue.wait("b", timeout=5).state is JobState.SUCCEEDED
+        assert started.index("a") < started.index("b")

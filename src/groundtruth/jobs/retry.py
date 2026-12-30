@@ -15,13 +15,18 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
-from ..errors import is_transient
+from ..errors import is_llm_unavailable, is_transient
 from ..models import JobRecord, JobState
 from ..storage.job_store import JobStore
 
 #: Transient failures retry this many times *after* the first attempt.
 DEFAULT_MAX_RETRIES = 2
+
+#: Backoff between attempts while the LLM is unavailable: doubling, capped (§12.2).
+UNAVAILABLE_BACKOFF_FIRST_S = 5.0
+UNAVAILABLE_BACKOFF_MAX_S = 60.0
 
 
 @dataclass
@@ -71,41 +76,94 @@ def retrying_runner(
     max_retries: int = DEFAULT_MAX_RETRIES,
     backoff_base: float = 1.0,
     sleep: Callable[[float], None] = time.sleep,
+    unavailable_timeout_s: float = 0.0,
+    clock: Callable[[], float] = time.monotonic,
 ) -> Callable[[str], JobRecord]:
     """Wrap a runner with the §12.2 retry policy and persist the attempt count.
 
     ``inner(job_id)`` must **raise** on a retryable (transient) failure and
     otherwise return a terminal :class:`JobRecord` (a terminal failure is a
     returned ``FAILED`` record — it is never retried).
+
+    With ``unavailable_timeout_s > 0`` an unavailable LLM (:func:`is_llm_unavailable`)
+    is waited out instead: the whole job is attempted again with a capped backoff
+    until it gets past the outage or the timeout runs out. The job stays
+    ``RUNNING`` meanwhile, so its vault's queue holds the next job (§4.4).
     """
 
     def run(job_id: str) -> JobRecord:
-        result = run_with_retry(
-            lambda _n: inner(job_id),
-            max_retries=max_retries,
-            backoff_base=backoff_base,
-            sleep=sleep,
-        )
-        annotation = {"attempts": result.attempts, "attempt_errors": result.errors}
-        if result.succeeded and result.value is not None:
-            return job_store.update(result.value.model_copy(update=annotation))
-
-        current = job_store.load(job_id) or JobRecord(id=job_id, vault="")
-        base = (
-            current
-            if current.state is JobState.RUNNING
-            else current.transitioned_to(JobState.RUNNING)
-        )
-        failed = base.model_copy(
-            update={
-                **annotation,
-                "failure_stage": "retry-exhausted",
-                "error": str(result.final_error),
-            }
-        )
-        return job_store.update(failed.transitioned_to(JobState.FAILED))
+        attempts = 0
+        errors: list[str] = []
+        short_retries = 0
+        wait_started: float | None = None
+        delay = UNAVAILABLE_BACKOFF_FIRST_S
+        while True:
+            attempts += 1
+            try:
+                value = inner(job_id)
+            except Exception as exc:  # classify, then decide whether to retry or wait
+                if unavailable_timeout_s > 0 and is_llm_unavailable(exc):
+                    now = clock()
+                    since = None
+                    if wait_started is None:
+                        wait_started, since = now, datetime.now(UTC)
+                    remaining = unavailable_timeout_s - (now - wait_started)
+                    if remaining <= 0:
+                        return _fail(job_store, job_id, attempts, errors, exc)
+                    _mark_waiting(job_store, job_id, since, attempts, str(exc))
+                    sleep(min(delay, remaining))
+                    delay = min(delay * 2, UNAVAILABLE_BACKOFF_MAX_S)
+                    continue
+                errors.append(str(exc))
+                if is_transient(exc) and short_retries < max_retries:
+                    short_retries += 1
+                    sleep(backoff_base * (2 ** (short_retries - 1)))
+                    continue
+                return _fail(job_store, job_id, attempts, errors, exc)
+            update: dict[str, object] = {"attempts": attempts, "attempt_errors": errors}
+            if wait_started is not None:
+                update |= {"llm_unavailable_since": None, "llm_unavailable_error": None}
+            return job_store.update(value.model_copy(update=update))
 
     return run
 
 
-__all__ = ["DEFAULT_MAX_RETRIES", "RetryResult", "retrying_runner", "run_with_retry"]
+def _mark_waiting(
+    job_store: JobStore, job_id: str, since: datetime | None, attempts: int, error: str
+) -> None:
+    """Persist the wait on the record so ``GET /jobs/{id}`` and the UI can show it."""
+    current = job_store.load(job_id)
+    if current is None:
+        return
+    update: dict[str, object] = {"attempts": attempts, "llm_unavailable_error": error}
+    if since is not None:
+        update["llm_unavailable_since"] = since
+    job_store.update(current.model_copy(update=update))
+
+
+def _fail(
+    job_store: JobStore, job_id: str, attempts: int, errors: list[str], exc: BaseException
+) -> JobRecord:
+    current = job_store.load(job_id) or JobRecord(id=job_id, vault="")
+    base = (
+        current if current.state is JobState.RUNNING else current.transitioned_to(JobState.RUNNING)
+    )
+    failed = base.model_copy(
+        update={
+            "attempts": attempts,
+            "attempt_errors": errors,
+            "failure_stage": "retry-exhausted",
+            "error": str(exc),
+        }
+    )
+    return job_store.update(failed.transitioned_to(JobState.FAILED))
+
+
+__all__ = [
+    "DEFAULT_MAX_RETRIES",
+    "UNAVAILABLE_BACKOFF_FIRST_S",
+    "UNAVAILABLE_BACKOFF_MAX_S",
+    "RetryResult",
+    "retrying_runner",
+    "run_with_retry",
+]

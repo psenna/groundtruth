@@ -36,6 +36,8 @@ class JobResponse(BaseModel):
     notes_updated: list[str] = []
     attempts: int = 1
     attempt_errors: list[str] = []
+    llm_unavailable_since: datetime | None = None
+    llm_unavailable_error: str | None = None
     source_label: str | None = None
     agent_runs: dict[str, AgentRunStats] = {}
     source_sha: str | None = None
@@ -60,6 +62,10 @@ class JobResponse(BaseModel):
             notes_updated=record.notes_updated,
             attempts=record.attempts,
             attempt_errors=[redact(e) for e in record.attempt_errors],
+            llm_unavailable_since=record.llm_unavailable_since,
+            llm_unavailable_error=(
+                redact(record.llm_unavailable_error) if record.llm_unavailable_error else None
+            ),
             source_label=record.source_label,
             agent_runs=record.agent_runs,
             source_sha=record.source_sha,

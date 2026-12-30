@@ -910,6 +910,32 @@ class TestTransientLLMErrorsAreRetried:
         assert GitRepo(vault.repo_root).is_clean()
         assert _git(vault.repo_root, "rev-parse", "HEAD") == head
 
+    def test_a_long_outage_is_waited_out_and_commits_once(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        # §12.2 (#174): down on six attempts, at survey and at organize, then back
+        pipeline, vault, state = env
+        commits_before = int(_git(vault.repo_root, "rev-list", "--count", "HEAD"))
+        happy = _happy_responses()
+        client = ScriptedClient(
+            [*[self._down()] * 4, happy[0], happy[1], self._down(), self._down(), *happy]
+        )
+
+        def inner(job_id: str):  # type: ignore[no-untyped-def]
+            return _run(pipeline, vault, client, _config())
+
+        run = retrying_runner(
+            inner, JobStore(state), sleep=lambda _s: None, unavailable_timeout_s=3600
+        )
+        job = run("01JOB")
+
+        assert job.state is JobState.SUCCEEDED
+        assert job.attempts == 7
+        assert job.attempt_errors == []
+        assert job.llm_unavailable_since is None
+        assert job.notes_created == ["companies/Acme Corp.md"]
+        assert int(_git(vault.repo_root, "rev-list", "--count", "HEAD")) == commits_before + 1
+
 
 class TestAgentRunStats:
     """#177: the job record says how many turns and tool calls each agent stage used."""
