@@ -29,6 +29,19 @@ LEGAL_JOB_TRANSITIONS: dict[JobState, frozenset[JobState]] = {
 TERMINAL_JOB_STATES: frozenset[JobState] = frozenset({JobState.SUCCEEDED, JobState.FAILED})
 
 
+class AgentRunStats(BaseModel):
+    """What one agent stage (survey, organize) spent: model turns and tool calls.
+
+    ``tripped_limit`` names the budget limit that ended the run, if one did.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool_calls: int = 0
+    turns: int = 0
+    tripped_limit: str | None = None
+
+
 class JobRecord(BaseModel):
     """One ingest job, persisted as JSON in ``<state-dir>/jobs/<id>.json`` (spec §12.1)."""
 
@@ -70,6 +83,11 @@ class JobRecord(BaseModel):
 
     notes_created: list[str] = Field(default_factory=list)
     notes_updated: list[str] = Field(default_factory=list)
+
+    #: Turns and tool calls per agent stage (``survey``, ``organize``).
+    agent_runs: dict[str, AgentRunStats] = Field(default_factory=dict)
+    #: The caller's label for the ingested text (``POST /ingest`` ``source_label``).
+    source_label: str | None = None
 
     #: Terminal dangling-link downgrades (§7.6): note path -> the link targets
     #: whose ``[[ ]]`` markup was stripped on the final organize attempt. Empty

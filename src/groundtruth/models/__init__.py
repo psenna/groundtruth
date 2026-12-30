@@ -2,6 +2,7 @@ from .answer import AnswerResult, Citation, RecoveryOutcome, Refusal, RefusalRea
 from .job import (
     LEGAL_JOB_TRANSITIONS,
     TERMINAL_JOB_STATES,
+    AgentRunStats,
     JobRecord,
     JobState,
 )
@@ -13,6 +14,7 @@ from .vault import Vault
 __all__ = [
     "LEGAL_JOB_TRANSITIONS",
     "TERMINAL_JOB_STATES",
+    "AgentRunStats",
     "AnswerResult",
     "Citation",
     "JobRecord",

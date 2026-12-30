@@ -60,6 +60,8 @@ class AgentOutcome:
     error: str | None = None
     #: Token usage summed over every ``client.complete`` call this run made.
     usage: TokenUsage = ZERO_USAGE
+    #: Number of ``client.complete`` calls this run made.
+    turns: int = 0
 
 
 def _initial_messages(system: str | Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -97,15 +99,19 @@ def run_agent(
     messages = _initial_messages(system)
     transcript: list[ToolInvocation] = []
     usage = ZERO_USAGE
+    turns = 0
     # Safety net: the budget normally bounds this, but a tool set that never
     # charges must not spin forever.
     hard_cap = 2 * budget.limits.max_tool_calls + 10
 
     for _ in range(hard_cap):
         if budget.exhausted:
-            return AgentOutcome(AgentStatus.EXHAUSTED, None, transcript, messages, usage=usage)
+            return AgentOutcome(
+                AgentStatus.EXHAUSTED, None, transcript, messages, usage=usage, turns=turns
+            )
 
         try:
+            turns += 1
             response = client.complete(role, messages, tools=tools.schemas)
         except GroundtruthError as exc:
             if is_transient(exc):
@@ -113,7 +119,13 @@ def run_agent(
                 # decide (§12.2). Turning it into FAILED would make it terminal.
                 raise
             return AgentOutcome(
-                AgentStatus.FAILED, None, transcript, messages, error=str(exc), usage=usage
+                AgentStatus.FAILED,
+                None,
+                transcript,
+                messages,
+                error=str(exc),
+                usage=usage,
+                turns=turns,
             )
 
         usage = usage + response.usage
@@ -121,7 +133,7 @@ def run_agent(
 
         if not response.tool_calls:
             return AgentOutcome(
-                AgentStatus.COMPLETED, response.text, transcript, messages, usage=usage
+                AgentStatus.COMPLETED, response.text, transcript, messages, usage=usage, turns=turns
             )
 
         for call in response.tool_calls:
@@ -139,6 +151,7 @@ def run_agent(
         messages,
         error="agent loop did not converge",
         usage=usage,
+        turns=turns,
     )
 
 

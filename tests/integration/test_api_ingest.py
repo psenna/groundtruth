@@ -169,6 +169,25 @@ class TestJobs:
         assert got["source_bytes"] == len(TEXT.encode())
         assert "started_at" in got and "stage_timings" in got and "token_usage" in got
 
+    def test_the_source_label_round_trips_to_the_job_record(
+        self, env: tuple[TestClient, Services, Path]
+    ) -> None:
+        # #177: a failed job must be traceable to its document
+        client, _, _ = env
+        job_id = client.post(
+            "/ingest", json={"vault": "work", "text": TEXT, "source_label": "wave1/a.md"}
+        ).json()["id"]
+        assert client.get(f"/jobs/{job_id}").json()["source_label"] == "wave1/a.md"
+        assert client.get("/jobs").json()[0]["source_label"] == "wave1/a.md"
+
+    def test_the_job_response_carries_agent_runs(
+        self, env: tuple[TestClient, Services, Path]
+    ) -> None:
+        client, _, _ = env
+        body = client.post("/ingest?wait=true", json={"vault": "work", "text": TEXT}).json()
+        assert set(body["agent_runs"]) == {"survey", "organize"}
+        assert set(body["agent_runs"]["survey"]) == {"tool_calls", "turns", "tripped_limit"}
+
     def test_unknown_job_is_404(self, env: tuple[TestClient, Services, Path]) -> None:
         client, _, _ = env
         assert client.get("/jobs/nope").status_code == 404

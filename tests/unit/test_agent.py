@@ -253,3 +253,20 @@ def test_a_transient_error_after_some_turns_is_raised_too() -> None:
     budget = Budget(BudgetLimits(max_tool_calls=10))
     with pytest.raises(ReadTimeoutError):
         run_agent(OneThenTimeout(), "answer", "sys", FakeTools(budget, {"ls": lambda: "x"}), budget)
+
+
+def test_turns_count_every_model_call() -> None:
+    # #177: turns and tool calls are recorded per agent stage
+    client = ScriptedClient([_call("ls", {}), _call("ls", {}, call_id="c2"), _say("done")])
+    budget = Budget(BudgetLimits(max_tool_calls=10))
+    outcome = run_agent(client, "answer", "sys", FakeTools(budget, {"ls": lambda: "x"}), budget)
+    assert outcome.turns == 3
+    assert len(outcome.transcript) == 2
+
+
+def test_turns_on_an_exhausted_run() -> None:
+    client = ScriptedClient([_call("ls", {})] * 5)
+    budget = Budget(BudgetLimits(max_tool_calls=2))
+    outcome = run_agent(client, "answer", "sys", FakeTools(budget, {"ls": lambda: "x"}), budget)
+    assert outcome.status is AgentStatus.EXHAUSTED
+    assert outcome.turns == 2
