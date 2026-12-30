@@ -218,3 +218,42 @@ class TestJobs:
                     update={"error": "boom sk-ABCDEF0123456789ABCDEF"}
                 ).transitioned_to(JobState.FAILED)
             )
+
+
+def test_the_job_response_shows_a_wait_for_the_llm(
+    env: tuple[TestClient, Services, Path],
+) -> None:
+    # §12.2 (#174): GET /jobs/{id} says the job is waiting for the LLM, since when, and why
+    from datetime import UTC, datetime
+
+    from groundtruth.models import JobRecord, JobState
+
+    client, services, _ = env
+    since = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
+    services.job_store.create(JobRecord(id="w", vault="work"))
+    services.job_store.update(
+        services.job_store.load("w")
+        .transitioned_to(JobState.RUNNING)
+        .model_copy(
+            update={
+                "attempts": 4,
+                "llm_unavailable_since": since,
+                "llm_unavailable_error": "could not reach http://llm/v1/chat/completions",
+            }
+        )
+    )
+    got = client.get("/jobs/w").json()
+    assert got["state"] == "running"
+    assert got["attempts"] == 4
+    assert got["llm_unavailable_since"].startswith("2026-12-30T12:00")
+    assert "could not reach" in got["llm_unavailable_error"]
+
+
+def test_services_wait_for_the_llm_by_default(tmp_path: Path) -> None:
+    services = Services(
+        state_dir=str(tmp_path / "state"),
+        registry=VaultRegistry(tmp_path / "state"),
+        job_store=JobStore(tmp_path / "state"),
+        source_index=SourceIndex(tmp_path / "state"),
+    )
+    assert services.llm_unavailable_timeout_s == 86400.0

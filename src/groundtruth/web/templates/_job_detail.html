@@ -6,6 +6,8 @@
 
 {% if job.state == "failed" %}
 <p class="jd-error">✗ failed at <strong>{{ job.failure_stage }}</strong> — {{ job.error }}</p>
+{% elif job.waiting_for_llm %}
+<p class="subtle">⏳ Waiting for the LLM since <span class="mono">{{ job.llm_unavailable_since }}</span> — {{ job.llm_unavailable_error }}. The job is retried until the LLM answers; the vault's next job waits behind it.</p>
 {% elif job.deduplicated %}
 <p class="subtle">Deduplicated — matched prior ingest <code>{{ job.dedup_of }}</code>.</p>
 {% endif %}

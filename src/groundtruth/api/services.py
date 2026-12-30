@@ -54,6 +54,8 @@ class Services:
     llm_logging: bool = False
     #: HTTP timeout (seconds) for every LLM call — see GlobalConfig.llm_timeout_s.
     llm_timeout_s: float = 60.0
+    #: How long an ingest waits for a down LLM — see GlobalConfig.llm_unavailable_timeout_s.
+    llm_unavailable_timeout_s: float = 86400.0
 
     _pending: dict[str, _PendingIngest] = field(default_factory=dict, init=False)
     queue: JobQueue = field(init=False)
@@ -63,7 +65,12 @@ class Services:
         self.pipeline = IngestPipeline(
             state_dir=self.state_dir, job_store=self.job_store, source_index=self.source_index
         )
-        self.queue = JobQueue(self.job_store, retrying_runner(self._run_job, self.job_store))
+        runner = retrying_runner(
+            self._run_job,
+            self.job_store,
+            unavailable_timeout_s=self.llm_unavailable_timeout_s,
+        )
+        self.queue = JobQueue(self.job_store, runner)
 
     # --- ingest ------------------------------------------------------------
 

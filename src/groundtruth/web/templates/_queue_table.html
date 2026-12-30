@@ -28,6 +28,7 @@
         <td>
           <span class="badge {{ j.state }}">{{ j.state }}</span>
           {% if j.attempts > 1 %}<span class="subtle"> · try {{ j.attempts }}</span>{% endif %}
+          {% if j.waiting_for_llm %}<span class="subtle"> · waiting for LLM</span>{% endif %}
         </td>
         <td>{{ j.vault }}</td>
         <td class="hide-sm num">

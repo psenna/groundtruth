@@ -88,6 +88,7 @@ def _job_row(rec: JobRecord, now: datetime) -> dict[str, Any]:
         "failure_stage": rec.failure_stage,
         "error": rec.error,
         "attempts": rec.attempts,
+        "waiting_for_llm": rec.state is JobState.RUNNING and rec.llm_unavailable_since is not None,
     }
 
 
@@ -120,6 +121,10 @@ def _job_detail(rec: JobRecord, now: datetime) -> dict[str, Any]:
             ],
             "tokens_total": sum(u.total_tokens for u in rec.token_usage.values()),
             "attempt_errors": [redact(e) for e in rec.attempt_errors],
+            "llm_unavailable_since": _iso(rec.llm_unavailable_since),
+            "llm_unavailable_error": (
+                redact(rec.llm_unavailable_error) if rec.llm_unavailable_error else None
+            ),
             "created_at": _iso(rec.created_at),
             "started_at": _iso(rec.started_at),
             "updated_at": _iso(rec.updated_at),

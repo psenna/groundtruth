@@ -346,3 +346,17 @@ class TestSamplingParams:
         # tag: inherits default's params wholesale
         assert resolved["tag"]["params"] == {"temperature": 0.2, "presence_penalty": 0}
         assert ModelConfig(**resolved["answer"]).params["temperature"] == 0.4
+
+
+def test_a_gateway_timeout_is_retried_like_a_bad_gateway() -> None:
+    # §12.2: 504 joined the transient list with #174
+    calls = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        return httpx.Response(504, json={"error": "gateway timeout"})
+
+    client = _client(handler)
+    with pytest.raises(TransientError):
+        client.complete("tag", [{"role": "user", "content": "x"}])
+    assert calls["n"] == 3

@@ -58,6 +58,7 @@ def build_app(
         environ=env,
         llm_logging=config.llm_logging,
         llm_timeout_s=config.llm_timeout_s,
+        llm_unavailable_timeout_s=config.llm_unavailable_timeout_s,
     )
 
     auth = build_strategy(

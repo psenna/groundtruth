@@ -111,6 +111,11 @@ class JobRecord(BaseModel):
     attempts: int = 1
     attempt_errors: list[str] = Field(default_factory=list)
 
+    #: While the job waits for a down LLM (§12.2): since when, and the last error.
+    #: Cleared when an attempt gets past the outage; kept on a job that timed out.
+    llm_unavailable_since: datetime | None = None
+    llm_unavailable_error: str | None = None
+
     def can_transition_to(self, new_state: JobState) -> bool:
         return new_state in LEGAL_JOB_TRANSITIONS[self.state]
 

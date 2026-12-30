@@ -171,3 +171,30 @@ def test_no_business_logic_in_views() -> None:
     for banned in ("GitRepo", "resolve_in_vault", "check_grounding", "IngestPipeline", "recover("):
         assert banned not in text
     assert "services." in text
+
+
+def test_a_job_waiting_for_the_llm_says_so(client, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    # §12.2 (#174): the queue and the job overlay show the wait and its reason
+    from datetime import UTC, datetime
+
+    from groundtruth.models import JobRecord, JobState
+
+    c = client([])
+    store = JobStore(tmp_path / "state")
+    store.create(JobRecord(id="w", vault="work"))
+    store.update(
+        store.load("w")
+        .transitioned_to(JobState.RUNNING)
+        .model_copy(
+            update={
+                "attempts": 4,
+                "llm_unavailable_since": datetime(2026, 12, 30, 12, 0, tzinfo=UTC),
+                "llm_unavailable_error": "could not reach http://llm/v1/chat/completions",
+            }
+        )
+    )
+    assert "waiting for LLM" in c.get("/queue").text
+    detail = c.get("/ui/jobs/w/detail").text
+    assert "Waiting for the LLM since" in detail
+    assert "2026-12-30T12:00" in detail
+    assert "could not reach http://llm/v1/chat/completions" in detail
