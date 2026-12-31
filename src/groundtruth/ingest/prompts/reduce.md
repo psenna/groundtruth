@@ -27,7 +27,8 @@ DISCARD:
   indicate", "points to the existence of".
 - comparisons with an older or earlier version of the same guidance ("tighter than
   before", "supersedes the earlier summary", "the older rule said two days") — keep
-  the current value only
+  the current value only. A statement that one named record supersedes another
+  ("ADR-010 supersedes ADR-004") is a relationship, not a comparison: keep it
 - anything that is not a claim, a fact, or a relationship
 
 Every kept item must be traceable to a sentence in the text below. If you are

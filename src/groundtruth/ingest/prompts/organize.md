@@ -76,6 +76,10 @@ and do not annotate it; git history preserves the previous value.
 State the current rule only: do not write that a value is newer, tighter, replaced, or
 supersedes something earlier, and do not mention the old value, even if the source text does.
 The note must read as if the current value had always been the rule.
+One exception: a record that supersedes a named record ("ADR-010 supersedes ADR-004", a
+policy or version that replaces another by name) states a relation, not a contradiction.
+Keep both identifiers and the relation in the note — write the new record's identifier and
+a line such as "Supersedes ADR-004." — but none of the old record's values.
 
 **Folders — use one declared in the schema, exactly as written.** Never invent a
 sub-folder (if the schema declares `projects/x/`, do not write into `projects/x/ci/`).
