@@ -251,3 +251,16 @@ def test_the_update_shrink_retry_feedback_points_at_the_current_text() -> None:
     feedback = _retry_feedback(rejection)
     assert "current text" in feedback
     assert "update_note replaces" in feedback
+
+
+class TestSurveyStopsOnceFound:
+    """#191: the survey is told when to stop after it has found the notes."""
+
+    def test_instruction_says_to_answer_once_the_notes_are_found(self) -> None:
+        prompt = _survey_prompt("SRC", set())
+        for phrase in (
+            "Once you have found the notes about this subject",
+            "A grep without a path already shows every note",
+            "Do not grep for each fact",
+        ):
+            assert phrase in prompt

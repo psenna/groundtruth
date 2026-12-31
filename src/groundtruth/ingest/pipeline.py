@@ -75,12 +75,22 @@ _SURVEY_INSTRUCTION = (
     "merely share generic words.\n"
     "- Do not repeat a search that already returned the same result.\n"
     "- If a couple of topic searches find no note about this subject, stop and "
-    "answer 'none'. An empty or unrelated vault is a normal result.\n\n"
+    "answer 'none'. An empty or unrelated vault is a normal result.\n"
+    "- Once you have found the notes about this subject and grepped its 2-3 main "
+    "terms across the vault, stop and answer. A grep without a path already shows "
+    "every note that mentions a term: do not repeat it per folder or per file.\n"
+    "- Do not grep for each fact, number or name in the text. You are finding the "
+    "notes the text belongs to, not checking the text against the vault.\n\n"
 )
 # Appended to ``(no matches)`` after several empty greps in a row (see ReadOnlyTools).
 _SURVEY_STOP_HINT = (
     "Several searches in a row found nothing. If no note is about this subject, "
     "stop searching and answer 'none'."
+)
+# Appended when a path-scoped grep repeats a vault-wide one (see ReadOnlyTools).
+_SURVEY_NARROW_HINT = (
+    "Your vault-wide grep for this pattern already showed every note that matches; "
+    "a narrower path cannot find more. Name the notes you have found and answer."
 )
 # Appended when the model repeats an identical grep (see ReadOnlyTools).
 _SURVEY_REPEAT_HINT = (
@@ -379,7 +389,12 @@ class IngestPipeline:
         shortlist = render_shortlist(ranking[:size]) if mode == "on" else ""
         budget = Budget(BudgetLimits.from_limits(config.limits))
         tools = ReadOnlyTools(
-            vault.vault_dir, budget, stop_hint=_SURVEY_STOP_HINT, repeat_hint=_SURVEY_REPEAT_HINT
+            vault.vault_dir,
+            budget,
+            stop_hint=_SURVEY_STOP_HINT,
+            repeat_hint=_SURVEY_REPEAT_HINT,
+            narrow_hint=_SURVEY_NARROW_HINT,
+            show_remaining=True,
         )
         prompt = _survey_prompt(text, existing, shortlist=shortlist)
         outcome = run_agent(client, REDUCE, prompt, tools, budget)

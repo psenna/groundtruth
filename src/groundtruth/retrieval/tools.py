@@ -39,11 +39,17 @@ class ReadOnlyTools:
         *,
         stop_hint: str | None = None,
         repeat_hint: str | None = None,
+        narrow_hint: str | None = None,
+        show_remaining: bool = False,
     ) -> None:
         self._root = Path(vault_root).resolve()
         self.budget = budget
         self._stop_hint = stop_hint
         self._repeat_hint = repeat_hint
+        #: Appended when a path-scoped grep repeats a pattern already run vault-wide.
+        self._narrow_hint = narrow_hint
+        #: End every charged result with the number of tool calls left (#191).
+        self._show_remaining = show_remaining
         self._empty_streak = 0
         self._seen_greps: set[tuple[str, str]] = set()
 
@@ -95,6 +101,9 @@ class ReadOnlyTools:
 
         base = self._resolve(path)
         repeated = (pattern, path) in self._seen_greps
+        narrowed = path not in ("", ".") and any(
+            (pattern, root) in self._seen_greps for root in ("", ".")
+        )
         self._seen_greps.add((pattern, path))
         raw_matches: list[str] = []
         for file in self._iter_markdown(base):
@@ -119,6 +128,8 @@ class ReadOnlyTools:
             text += "\n" + self._stop_hint
         if repeated and self._repeat_hint:
             text += "\n" + self._repeat_hint
+        elif narrowed and self._narrow_hint:
+            text += "\n" + self._narrow_hint
         return text
 
     def read(self, path: str) -> str:
@@ -135,7 +146,11 @@ class ReadOnlyTools:
     def dispatch(self, name: str, arguments: dict[str, Any]) -> str:
         if name not in _DISPATCH:
             return f"unknown tool: {name}"
-        return _DISPATCH[name](self, arguments)
+        result = _DISPATCH[name](self, arguments)
+        if self._show_remaining and result != BUDGET_EXHAUSTED:
+            left = max(0, self.budget.limits.max_tool_calls - self.budget.tool_calls)
+            result += f"\n({left} tool calls left)"
+        return result
 
     TOOL_SCHEMAS: ClassVar[list[dict[str, Any]]] = [
         {

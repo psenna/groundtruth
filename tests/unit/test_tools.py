@@ -246,3 +246,56 @@ class TestRepeatedGrepHint:
         long = "a" * (GREP_MAX_PATTERN_CHARS + 1)
         tools.grep(long)
         assert REPEAT not in tools.grep(long)
+
+
+class TestRemainingCalls:
+    """#191: the survey sees how many tool calls it has left."""
+
+    def test_each_call_ends_with_the_count_left(self, vault: Path) -> None:
+        tools = ReadOnlyTools(vault, Budget(BudgetLimits(max_tool_calls=5)), show_remaining=True)
+        assert tools.dispatch("grep", {"pattern": "Acme"}).endswith("\n(4 tool calls left)")
+        assert tools.dispatch("read", {"path": "schema.md"}).endswith("\n(3 tool calls left)")
+        assert tools.dispatch("ls", {}).endswith("\n(2 tool calls left)")
+
+    def test_off_by_default(self, vault: Path) -> None:
+        tools = _tools(vault, max_tool_calls=5)
+        assert "tool calls left" not in tools.dispatch("grep", {"pattern": "Acme"})
+
+    def test_the_exhaustion_message_is_unchanged(self, vault: Path) -> None:
+        tools = ReadOnlyTools(vault, Budget(BudgetLimits(max_tool_calls=1)), show_remaining=True)
+        tools.dispatch("ls", {})
+        assert tools.dispatch("ls", {}) == BUDGET_EXHAUSTED
+
+
+NARROW = "YOUR VAULT-WIDE GREP ALREADY COVERED THIS"
+
+
+class TestNarrowedGrepHint:
+    """#191: re-running a vault-wide grep per folder or file adds nothing."""
+
+    def test_a_path_scoped_repeat_of_a_vault_wide_grep_gets_the_hint(self, vault: Path) -> None:
+        tools = _repeating(vault, narrow_hint=NARROW)
+        tools.grep("Acme")
+        assert tools.grep("Acme", "companies").endswith(NARROW)
+        assert tools.grep("Acme", "companies/Acme.md").endswith(NARROW)
+
+    def test_no_hint_without_a_prior_vault_wide_grep(self, vault: Path) -> None:
+        tools = _repeating(vault, narrow_hint=NARROW)
+        tools.grep("Globex")
+        assert NARROW not in tools.grep("Acme", "companies")
+
+    def test_the_vault_wide_grep_itself_has_no_hint(self, vault: Path) -> None:
+        tools = _repeating(vault, narrow_hint=NARROW)
+        tools.grep("Acme", "companies")
+        assert NARROW not in tools.grep("Acme")
+
+    def test_off_by_default(self, vault: Path) -> None:
+        tools = _repeating(vault)
+        tools.grep("Acme")
+        assert tools.grep("Acme", "companies") == _repeating(vault).grep("Acme", "companies")
+
+    def test_still_charged(self, vault: Path) -> None:
+        tools = _repeating(vault, narrow_hint=NARROW)
+        tools.grep("Acme")
+        tools.grep("Acme", "companies")
+        assert tools.budget.tool_calls == 2
