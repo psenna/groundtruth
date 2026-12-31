@@ -87,11 +87,6 @@ _SURVEY_STOP_HINT = (
     "Several searches in a row found nothing. If no note is about this subject, "
     "stop searching and answer 'none'."
 )
-# Appended when a path-scoped grep repeats a vault-wide one (see ReadOnlyTools).
-_SURVEY_NARROW_HINT = (
-    "Your vault-wide grep for this pattern already showed every note that matches; "
-    "a narrower path cannot find more. Name the notes you have found and answer."
-)
 # Appended when the model repeats an identical grep (see ReadOnlyTools).
 _SURVEY_REPEAT_HINT = (
     "You already ran this exact search; the result will not change. Name the notes "
@@ -393,8 +388,8 @@ class IngestPipeline:
             budget,
             stop_hint=_SURVEY_STOP_HINT,
             repeat_hint=_SURVEY_REPEAT_HINT,
-            narrow_hint=_SURVEY_NARROW_HINT,
             show_remaining=True,
+            vault_wide_grep=True,
         )
         prompt = _survey_prompt(text, existing, shortlist=shortlist)
         outcome = run_agent(client, REDUCE, prompt, tools, budget)

@@ -1135,3 +1135,24 @@ class TestSurveyToolFeedback:
         second = str(tool_results[1]["content"])
         assert "vault-wide" in second
         assert second.endswith(f"({limit - 2} tool calls left)")
+
+
+class _SchemaRecordingClient(ScriptedClient):
+    def __init__(self, responses: list[LLMResponse | Exception]) -> None:
+        super().__init__(responses)
+        self.tool_schemas: list[object] = []
+
+    def complete(self, role: str, messages: object, **kw: object) -> LLMResponse:
+        self.tool_schemas.append(kw.get("tools"))
+        return super().complete(role, messages, **kw)
+
+
+def test_the_survey_grep_has_no_path(env: tuple[IngestPipeline, Vault, Path]) -> None:
+    """#193: the survey cannot narrow a grep to a folder or file."""
+    pipeline, vault, _ = env
+    client = _SchemaRecordingClient(_happy_responses())
+    _run(pipeline, vault, client, _config())
+    survey_tools = client.tool_schemas[0]
+    assert isinstance(survey_tools, list)
+    grep = next(t for t in survey_tools if t["function"]["name"] == "grep")
+    assert "path" not in grep["function"]["parameters"]["properties"]

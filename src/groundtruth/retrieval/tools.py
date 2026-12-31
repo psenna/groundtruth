@@ -8,6 +8,7 @@ call is charged to the budget (#12); once the budget is exhausted, calls refuse.
 
 from __future__ import annotations
 
+import copy
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -39,23 +40,30 @@ class ReadOnlyTools:
         *,
         stop_hint: str | None = None,
         repeat_hint: str | None = None,
-        narrow_hint: str | None = None,
         show_remaining: bool = False,
+        vault_wide_grep: bool = False,
     ) -> None:
         self._root = Path(vault_root).resolve()
         self.budget = budget
         self._stop_hint = stop_hint
         self._repeat_hint = repeat_hint
-        #: Appended when a path-scoped grep repeats a pattern already run vault-wide.
-        self._narrow_hint = narrow_hint
         #: End every charged result with the number of tool calls left (#191).
         self._show_remaining = show_remaining
+        #: Offer grep without ``path`` and ignore one sent anyway (#193): the survey
+        #: otherwise re-runs a vault-wide grep folder by folder and file by file.
+        self._vault_wide_grep = vault_wide_grep
         self._empty_streak = 0
         self._seen_greps: set[tuple[str, str]] = set()
 
     @property
     def schemas(self) -> list[dict[str, Any]]:
-        return self.TOOL_SCHEMAS
+        if not self._vault_wide_grep:
+            return self.TOOL_SCHEMAS
+        schemas = copy.deepcopy(self.TOOL_SCHEMAS)
+        for schema in schemas:
+            if schema["function"]["name"] == "grep":
+                schema["function"]["parameters"]["properties"].pop("path", None)
+        return schemas
 
     def _resolve(self, path: str) -> Path:
         if path in ("", "."):
@@ -99,11 +107,11 @@ class ReadOnlyTools:
         except re.error as exc:
             return f"invalid pattern: {exc}"
 
+        path_ignored = self._vault_wide_grep and path not in ("", ".")
+        if self._vault_wide_grep:
+            path = "."
         base = self._resolve(path)
         repeated = (pattern, path) in self._seen_greps
-        narrowed = path not in ("", ".") and any(
-            (pattern, root) in self._seen_greps for root in ("", ".")
-        )
         self._seen_greps.add((pattern, path))
         raw_matches: list[str] = []
         for file in self._iter_markdown(base):
@@ -128,8 +136,8 @@ class ReadOnlyTools:
             text += "\n" + self._stop_hint
         if repeated and self._repeat_hint:
             text += "\n" + self._repeat_hint
-        elif narrowed and self._narrow_hint:
-            text += "\n" + self._narrow_hint
+        if path_ignored:
+            text += "\n(path ignored: grep is vault-wide in this step)"
         return text
 
     def read(self, path: str) -> str:
