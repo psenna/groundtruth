@@ -1,0 +1,46 @@
+# Scale benchmark — findings log
+
+What each run measured and what it taught. **Read this before proposing another change to the survey or its budget,** so the same experiment is not run twice. Add a row and a lesson after every run.
+
+Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `max_tool_calls: 50`.
+
+## Runs
+
+| run | change under test | docs ok | lost to survey budget | queries | real dup pairs | notes |
+|---|---|---|---|---|---|---|
+| r1 | baseline | — | — | 44/56 | — | many `update_shrink` / organize-exhausted failures |
+| r2 | #179–#184 (organize retries, wait for an unavailable LLM) | 100 | 20 | 52/56 | 1 (not read) | 0 `update_shrink`, 0 organize-exhausted |
+| r3 | note `summary` + shortlist `shadow` (#186, #187) | 101 | 19 | 53/56 | 0 | shortlist recall 100/97/95/87% per wave; no job had its main note outside |
+| r4c | shortlist `on` | 108 | 12 | 49/56 | 1 | tool calls and tokens unchanged vs r3; the one real dup was two notes created by **one** job in an empty vault |
+| r5 | survey stop rule + `(N tool calls left)` + narrowed-repeat hint (#191) | 102 | 15 | 50/56 | 0 | all three ignored by the model |
+| r6 | survey grep has no `path` (#193) | | | | | |
+
+## Lessons
+
+1. **Run-to-run noise is large.**
+   - The documents lost to the survey budget are almost a different set every run: r3 and r4c shared 2 of their 31 failures.
+   - The query score moves with *which* documents were lost. For example, INC-105, the pentest and the 2.8 changelog were lost in r4c only, and their queries failed.
+   - So a 3–4 document or 3–4 query difference between two single runs is noise. Do not conclude from one run per variant.
+2. **Survey budget exhaustion is the main cause of lost documents and failed queries.** Every exhaustion is at `max_tool_calls`. The other failure causes were fixed by r2.
+3. **What exhausts the budget** (LLM logs of the r4c and r5 failures):
+   - The survey finds the right notes within the first few calls, then keeps going. It does two things:
+     - **(a)** re-runs a vault-wide grep per folder and per file, which takes about half the budget in most failed jobs;
+     - **(b)** greps every fact, number or name in the text.
+   - Neither has a natural end, so **raising `max_tool_calls` only delays the failure.**
+4. **Prompt rules do not change this model's search behaviour.**
+   - r5 tried a stop-when-found rule, a remaining-call counter and a hint on narrowed repeats. All were ignored; one job got the hint 26 times.
+   - Fixes have to be enforced by the tools (r6: no `path` on the survey's grep), not asked for in the prompt.
+5. **The shortlist** (`survey_shortlist`, §7.4):
+   - It ranks well: 85–100% of the notes the survey named were in the top 30.
+   - It hid no main note, so it carries no duplicate risk.
+   - But showing it (`on`) did **not** reduce the survey's tool calls or tokens.
+   - The default stays `shadow`. Recall falls as the vault grows (87% at ~87 notes), so a larger vault needs a larger `survey_shortlist_size`.
+6. **Read flagged duplicate pairs before counting them.**
+   - The checker flags same-title notes, such as `apis/X` and `services/X`, or meetings with the same title on different dates, even when they share about 5% of their text.
+   - Only pairs with real text overlap are duplicates. Report "real dup pairs", not the raw count.
+7. **One real duplicate came from organize, not the survey.** A single job, in an empty vault, created `product/Cancellation policy.md` and `product/Booking cancellation policy.md`. Nothing yet checks near-identical titles within one ingest.
+8. **Operations:**
+   - **`on`/`off` config values break when set through the Helm chart.** `toYaml` writes `"on"` unquoted and PyYAML reads it as `true`; #190 fixed `survey_shortlist`, and any new on/off-style string setting needs the same tolerance.
+   - **Releases are tag-driven.** Confirm the pod runs the new tag before benchmarking; one r4 attempt ran on the old image.
+   - **Stopping a driver script can leave its `docker run` children submitting waves.** Kill the containers too.
+   - **Vaults ingest in parallel, one job each,** and with a one-slot LLM that only slows every job down.
