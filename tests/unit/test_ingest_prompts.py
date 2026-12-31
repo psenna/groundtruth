@@ -107,6 +107,18 @@ class TestTemplates:
         assert "substantially the same subject" in text
         assert "a different aspect of the same subject is not a different note" in text
 
+    def test_organize_prompt_keeps_a_superseding_records_relation(self) -> None:
+        # §7.5: "ADR-010 supersedes ADR-004" is a relation the source states, not a
+        # contradicted value — it survives, while the old record's values do not.
+        text = load_template(ORGANIZE).lower()
+        assert "a record that supersedes a named record" in text
+        assert "keep both identifiers and the relation" in text
+        assert "but none of the old record's values" in text
+
+    def test_reduce_prompt_keeps_a_named_supersession(self) -> None:
+        text = load_template(REDUCE).lower()
+        assert "a statement that one named record supersedes another" in text
+
 
 class TestTagParsing:
     def test_accepts_normalized_tags(self) -> None:
