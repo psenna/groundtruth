@@ -13,7 +13,7 @@ Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `
 | r3 | note `summary` + shortlist `shadow` (#186, #187) | 101 | 19 | 53/56 | 0 | shortlist recall 100/97/95/87% per wave; no job had its main note outside |
 | r4c | shortlist `on` | 108 | 12 | 49/56 | 1 | tool calls and tokens unchanged vs r3; the one real dup was two notes created by **one** job in an empty vault |
 | r5 | survey stop rule + `(N tool calls left)` + narrowed-repeat hint (#191) | 102 | 15 | 50/56 | 0 | all three ignored by the model |
-| r6 | survey grep has no `path` (#193) | | | | | |
+| r6 | survey grep has no `path` (#193) | 114 | **6** | 52/56 | 0 | 0 path-scoped greps; the 6 failures are all the grep-every-detail pattern |
 
 ## Lessons
 
@@ -30,6 +30,7 @@ Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `
 4. **Prompt rules do not change this model's search behaviour.**
    - r5 tried a stop-when-found rule, a remaining-call counter and a hint on narrowed repeats. All were ignored; one job got the hint 26 times.
    - Fixes have to be enforced by the tools (r6: no `path` on the survey's grep), not asked for in the prompt.
+   - r6 confirmed it: with no `path` on the survey's grep, the per-folder and per-file sweep disappeared, and budget losses fell from 12–20 per run to 6, with 0 duplicates and 52/56 queries.
 5. **The shortlist** (`survey_shortlist`, §7.4):
    - It ranks well: 85–100% of the notes the survey named were in the top 30.
    - It hid no main note, so it carries no duplicate risk.
@@ -44,3 +45,6 @@ Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `
    - **Releases are tag-driven.** Confirm the pod runs the new tag before benchmarking; one r4 attempt ran on the old image.
    - **Stopping a driver script can leave its `docker run` children submitting waves.** Kill the containers too.
    - **Vaults ingest in parallel, one job each,** and with a one-slot LLM that only slows every job down.
+9. **What is left after r6:**
+   - All 6 remaining budget failures are pattern (b), grepping every fact of the text. In `engineering-handbook-index`, 48 greps covered every term in the index: `freeze`, `rollback`, `channel`, `dashboards`, and so on.
+   - `incident-105` failed in both r4c and r6. In r6 the model degenerated into a 5,589-character alternation and sent it 10 times; every attempt was refused as too long and still charged.
