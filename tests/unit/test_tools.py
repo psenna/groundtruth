@@ -267,35 +267,41 @@ class TestRemainingCalls:
         assert tools.dispatch("ls", {}) == BUDGET_EXHAUSTED
 
 
-NARROW = "YOUR VAULT-WIDE GREP ALREADY COVERED THIS"
+def _schema(tools: ReadOnlyTools, name: str) -> dict:  # type: ignore[type-arg]
+    return next(t for t in tools.schemas if t["function"]["name"] == name)
 
 
-class TestNarrowedGrepHint:
-    """#191: re-running a vault-wide grep per folder or file adds nothing."""
+class TestVaultWideGrep:
+    """#193: the survey's grep has no path, so it cannot sweep folder by folder."""
 
-    def test_a_path_scoped_repeat_of_a_vault_wide_grep_gets_the_hint(self, vault: Path) -> None:
-        tools = _repeating(vault, narrow_hint=NARROW)
+    def test_the_grep_schema_has_no_path(self, vault: Path) -> None:
+        tools = ReadOnlyTools(vault, Budget(BudgetLimits()), vault_wide_grep=True)
+        assert "path" not in _schema(tools, "grep")["function"]["parameters"]["properties"]
+
+    def test_ls_and_read_keep_their_path(self, vault: Path) -> None:
+        tools = ReadOnlyTools(vault, Budget(BudgetLimits()), vault_wide_grep=True)
+        assert "path" in _schema(tools, "ls")["function"]["parameters"]["properties"]
+        assert "path" in _schema(tools, "read")["function"]["parameters"]["properties"]
+
+    def test_the_default_grep_keeps_its_path(self, vault: Path) -> None:
+        assert "path" in _schema(_tools(vault), "grep")["function"]["parameters"]["properties"]
+
+    def test_the_class_schemas_are_not_modified(self, vault: Path) -> None:
+        trimmed = ReadOnlyTools(vault, Budget(BudgetLimits()), vault_wide_grep=True).schemas
+        assert trimmed is not ReadOnlyTools.TOOL_SCHEMAS
+        grep = next(t for t in ReadOnlyTools.TOOL_SCHEMAS if t["function"]["name"] == "grep")
+        assert "path" in grep["function"]["parameters"]["properties"]
+
+    def test_a_path_sent_anyway_is_ignored_and_noted(self, vault: Path) -> None:
+        (vault / "schema.md").write_text("# Schema\nAcme is a company.\n")
+        tools = ReadOnlyTools(vault, Budget(BudgetLimits()), vault_wide_grep=True)
+        out = tools.grep("Acme", "companies")
+        assert "schema.md" in out  # searched the whole vault, not just companies/
+        assert out.endswith("(path ignored: grep is vault-wide in this step)")
+
+    def test_a_narrowed_sweep_is_seen_as_a_repeat(self, vault: Path) -> None:
+        tools = ReadOnlyTools(
+            vault, Budget(BudgetLimits()), vault_wide_grep=True, repeat_hint=REPEAT
+        )
         tools.grep("Acme")
-        assert tools.grep("Acme", "companies").endswith(NARROW)
-        assert tools.grep("Acme", "companies/Acme.md").endswith(NARROW)
-
-    def test_no_hint_without_a_prior_vault_wide_grep(self, vault: Path) -> None:
-        tools = _repeating(vault, narrow_hint=NARROW)
-        tools.grep("Globex")
-        assert NARROW not in tools.grep("Acme", "companies")
-
-    def test_the_vault_wide_grep_itself_has_no_hint(self, vault: Path) -> None:
-        tools = _repeating(vault, narrow_hint=NARROW)
-        tools.grep("Acme", "companies")
-        assert NARROW not in tools.grep("Acme")
-
-    def test_off_by_default(self, vault: Path) -> None:
-        tools = _repeating(vault)
-        tools.grep("Acme")
-        assert tools.grep("Acme", "companies") == _repeating(vault).grep("Acme", "companies")
-
-    def test_still_charged(self, vault: Path) -> None:
-        tools = _repeating(vault, narrow_hint=NARROW)
-        tools.grep("Acme")
-        tools.grep("Acme", "companies")
-        assert tools.budget.tool_calls == 2
+        assert REPEAT in tools.grep("Acme", "companies/Acme.md")
