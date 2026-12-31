@@ -368,6 +368,10 @@ prescribed call structure.
 - **Conflicts** — when new information contradicts a stored claim, the newer
   value replaces it. The previous value stays recoverable through git history.
   Contradictions are not surfaced to the user (ADR-8).
+  A source that says it supersedes or replaces a named record — a decision
+  record, a policy, a version — states a relation, not a contradiction: the
+  note keeps both identifiers and the relation ("ADR-010 supersedes ADR-004"),
+  while the old record's values still do not appear.
 
 ### 7.6 Write validation
 
@@ -975,6 +979,8 @@ Attribution keeps more information but makes notes progressively less readable,
 and readability in Obsidian is a primary requirement. Git history preserves the
 prior value. Accepted cost: a source that is wrong-but-recent silently overwrites
 one that was right, and nothing surfaces the disagreement. Revisit if it bites.
+Scope: contradictory values only. A source's own statement that it supersedes a
+named record is a current fact and is kept (§7.5).
 
 **ADR-9 — One note per topic or entity.**
 *Rejected:* one note per atomic claim (Zettelkasten); a source-summary note plus
