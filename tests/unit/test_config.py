@@ -187,3 +187,30 @@ class TestLLMUnavailableTimeout:
         )
         with pytest.raises(ValidationError):
             load_global_config(cli_config=cfg_path, environ={})
+
+
+class TestSurveyShortlistYamlBooleans:
+    """#189: the Helm chart renders ``"on"`` unquoted, and YAML 1.1 reads bare
+    ``on``/``off`` as booleans."""
+
+    def _load(self, tmp_path: Path, repo: Path, value: str) -> str:
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(
+            f"state_dir: {tmp_path / 'state'}\n"
+            f"vaults:\n  work: {repo}\n"
+            f"defaults:\n  limits:\n    survey_shortlist: {value}\n"
+        )
+        return load_vault_config("work", cli_config=cfg_path, environ={}).limits.survey_shortlist
+
+    def test_unquoted_on_loads_as_on(self, tmp_path: Path, repo: Path) -> None:
+        assert self._load(tmp_path, repo, "on") == "on"
+
+    def test_unquoted_off_loads_as_off(self, tmp_path: Path, repo: Path) -> None:
+        assert self._load(tmp_path, repo, "off") == "off"
+
+    def test_shadow_still_loads(self, tmp_path: Path, repo: Path) -> None:
+        assert self._load(tmp_path, repo, "shadow") == "shadow"
+
+    def test_an_unknown_value_is_still_rejected(self, tmp_path: Path, repo: Path) -> None:
+        with pytest.raises(ValidationError):
+            self._load(tmp_path, repo, "sometimes")

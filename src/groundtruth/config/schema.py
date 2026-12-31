@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ConfigError(ValueError):
@@ -60,6 +60,17 @@ class Limits(BaseModel):
     #: recorded on the job, not shown to the model) or ``on`` (shown).
     survey_shortlist: Literal["off", "shadow", "on"] = "shadow"
     survey_shortlist_size: int = Field(default=30, ge=1)
+
+    @field_validator("survey_shortlist", mode="before")
+    @classmethod
+    def _yaml_boolean_shortlist(cls, value: Any) -> Any:
+        """YAML 1.1 reads a bare ``on``/``off`` as a boolean, and the Helm chart's
+        ``toYaml`` writes ``"on"`` unquoted (#189): read them back as the words."""
+        if value is True:
+            return "on"
+        if value is False:
+            return "off"
+        return value
 
 
 class VaultConfig(BaseModel):
