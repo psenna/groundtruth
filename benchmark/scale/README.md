@@ -12,6 +12,8 @@
 | Are answers correct and grounded? | 68 queries scored by regex (`must:` / `not:`); out-of-scope questions must be refused |
 | Does it stay navigable? | undeclared folders, dangling links, orphans, tag spread |
 
+Results and lessons from every run so far are in [`FINDINGS.md`](FINDINGS.md): read it before changing the survey or its budget.
+
 ## Layout
 
 - `facts.md` — the fact sheet every document agrees with, including the table of 12 values that change.
