@@ -143,9 +143,9 @@ def render_shortlist(candidates: list[Candidate]) -> str:
         "",
         "These notes are ranked by how well their tags, title and summary match the "
         "text, best first. It is a ranking to start from, not a complete answer: read "
-        "a candidate to confirm it is about the same subject, and grep for notes that "
-        "mention the subject elsewhere — a change that touches many notes (a new "
-        "process, a renamed service) is found by searching for what notes say.",
+        "a candidate to confirm it is about the same subject, and grep the main subject "
+        "once to find notes that mention it — a change that touches many notes (a new "
+        "process, a renamed service) shows up in that one vault-wide search.",
         "",
     ]
     for c in candidates:

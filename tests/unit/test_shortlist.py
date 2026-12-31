@@ -107,3 +107,11 @@ class TestRendering:
         assert "Database failover runbook." in out
         assert "not a complete" in out
         assert "grep" in out
+
+
+def test_the_shortlist_asks_for_one_subject_grep_not_a_sweep(tmp_path: Path) -> None:
+    """#191: the old wording sent the survey hunting for every mention."""
+    root = _vault(tmp_path, {"a/One.md": (["db"], "Database failover runbook.", "B.")})
+    out = render_shortlist(rank_notes(root, {"a/One.md"}, "failover"))
+    assert "elsewhere" not in out
+    assert "grep the main subject once" in out

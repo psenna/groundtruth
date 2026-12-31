@@ -1099,3 +1099,39 @@ class TestSurveyShortlist:
         job = _run(pipeline, vault, ScriptedClient(responses), self._config("shadow", size=1))
         assert job.shortlist_ranks == {"companies/Globex.md": None}
         assert job.shortlist_size == 1
+
+
+class _MessageRecordingClient(ScriptedClient):
+    def __init__(self, responses: list[LLMResponse | Exception]) -> None:
+        super().__init__(responses)
+        self.conversations: list[list[dict[str, object]]] = []
+
+    def complete(self, role: str, messages: object, **kw: object) -> LLMResponse:
+        if isinstance(messages, list):
+            self.conversations.append([dict(m) for m in messages])
+        return super().complete(role, messages, **kw)
+
+
+class TestSurveyToolFeedback:
+    """#191: the survey's tool results show the calls left and flag narrowed repeats."""
+
+    def test_survey_tool_results_carry_the_count_and_the_narrow_hint(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        survey = [
+            _tool("grep", {"pattern": "Acme"}),
+            _tool("grep", {"pattern": "Acme", "path": "companies"}),
+            _text("none"),
+        ]
+        client = _MessageRecordingClient(survey + _happy_responses()[1:])
+        cfg = _config()
+        job = _run(pipeline, vault, client, cfg)
+
+        assert job.state is JobState.SUCCEEDED
+        tool_results = [m for m in client.conversations[2] if m.get("role") == "tool"]
+        limit = cfg.limits.max_tool_calls
+        assert str(tool_results[0]["content"]).endswith(f"({limit - 1} tool calls left)")
+        second = str(tool_results[1]["content"])
+        assert "vault-wide" in second
+        assert second.endswith(f"({limit - 2} tool calls left)")
