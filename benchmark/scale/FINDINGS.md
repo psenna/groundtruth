@@ -15,6 +15,7 @@ Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `
 | r5 | survey stop rule + `(N tool calls left)` + narrowed-repeat hint (#191) | 102 | 15 | 50/56 | 0 | all three ignored by the model |
 | r6 | survey grep has no `path` (#193) | 114 | **6** | 52/56 | 0 | 0 path-scoped greps; the 6 failures are all the grep-every-detail pattern |
 | r7 | organize and reduce keep "X supersedes ADR-N" (§7.5, #201) | 112 | 8 | **56/56** | 0 | both ADR-replacement queries pass for the first time; C queries 12/12 |
+| r8 | repeat of r7 (same code) | 110 | 10 | 52/56 | 0 | S 6/6 again; first C leak since #166 (search refresh "from 5 minutes to 1 minute"); 2 recovery `budget_exhausted` refusals |
 
 ## Lessons
 
@@ -54,3 +55,10 @@ Model for every run: qwen4 (one slot, 262k context, `reasoning_effort: none`), `
     - §7.5 now says a named supersession is a relation, not a contradiction (#200), and both prompts keep it (#202). In r7 both queries passed and the C queries stayed at 12/12.
     - The vault is not yet clean. `ADR-004 Sendwave as the Email Provider` now holds the Postline decision with "Superseded by ADR-010" and the old title. `ADR-007 Pricing Cache TTL` kept its old 60-second value next to a "Superseded by" link, so an old value survives in a note. No query caught either, but watch the C queries in the next runs.
     - The budget losses were 8, against 6 in r6: within the noise of lesson 1.
+11. **r8 repeated r7 on the same code.**
+    - The ADR-replacement queries passed again (S 6/6), so the §7.5 fix holds across two runs.
+    - **First leaked old value since #166.** `services/Search.md` said "shortened the refresh interval from 5 minutes to 1 minute". Reduce had kept the current value only, plus the item "The Discovery team shortened the search index refresh interval". Organize then put that verb next to the old value it found in the note it was updating, which brought the old value back. The same note in r6 and r7 had no comparison.
+      - So an item that only says a value changed ("shortened", "raised", "replaced") invites organize to restate the old value from the existing note.
+      - It is not yet known whether #202's exception made organize more willing to do this. It is one case in 24 C answers over two runs.
+    - Two queries were refused with `budget_exhausted` in *recovery* (ADR-006 owner, the Sendwave→Postline release). This did not happen in r6 or r7. Check the recovery logs before counting it as noise.
+    - INC-105's root cause failed again, as in r4c and r6.
