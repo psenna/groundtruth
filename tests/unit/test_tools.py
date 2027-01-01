@@ -305,3 +305,67 @@ class TestVaultWideGrep:
         )
         tools.grep("Acme")
         assert REPEAT in tools.grep("Acme", "companies/Acme.md")
+
+
+def _converging(vault: Path, k: int = 3) -> ReadOnlyTools:
+    return ReadOnlyTools(vault, Budget(BudgetLimits()), converge_after=k)
+
+
+class TestConvergence:
+    """§7.4: the survey converges after K calls in a row that surface no new note."""
+
+    def test_no_convergence_without_converge_after(self, vault: Path) -> None:
+        tools = _tools(vault)
+        for _ in range(20):
+            tools.dispatch("grep", {"pattern": "nothing-here"})
+        assert tools.converged is False
+
+    def test_k_calls_that_surface_nothing_converge(self, vault: Path) -> None:
+        tools = _converging(vault, k=3)
+        tools.dispatch("grep", {"pattern": "nothing-here"})
+        tools.dispatch("grep", {"pattern": "still-nothing"})
+        assert tools.converged is False
+        tools.dispatch("grep", {"pattern": "nope"})
+        assert tools.converged is True
+
+    def test_a_grep_that_surfaces_a_new_note_resets_the_count(self, vault: Path) -> None:
+        tools = _converging(vault, k=3)
+        tools.dispatch("grep", {"pattern": "nothing-here"})
+        tools.dispatch("grep", {"pattern": "still-nothing"})
+        tools.dispatch("grep", {"pattern": "Acme"})  # surfaces companies/Acme.md
+        tools.dispatch("grep", {"pattern": "nope"})
+        tools.dispatch("grep", {"pattern": "nope2"})
+        assert tools.converged is False
+
+    def test_a_note_already_seen_does_not_reset_the_count(self, vault: Path) -> None:
+        tools = _converging(vault, k=3)
+        tools.dispatch("grep", {"pattern": "Acme"})
+        tools.dispatch("grep", {"pattern": "widgets"})  # same note again
+        tools.dispatch("read", {"path": "companies/Acme.md"})  # same note again
+        assert tools.converged is False
+        tools.dispatch("grep", {"pattern": "1996"})
+        assert tools.converged is True
+
+    def test_read_and_ls_surface_notes(self, vault: Path) -> None:
+        tools = _converging(vault, k=2)
+        tools.dispatch("grep", {"pattern": "nothing-here"})
+        tools.dispatch("read", {"path": "companies/Acme.md"})  # new: resets
+        tools.dispatch("grep", {"pattern": "nope"})
+        assert tools.converged is False
+        other = _converging(vault, k=2)
+        other.dispatch("grep", {"pattern": "nothing-here"})
+        other.dispatch("ls", {"path": "companies"})  # lists companies/Acme.md: resets
+        other.dispatch("grep", {"pattern": "nope"})
+        assert other.converged is False
+
+    def test_schema_md_is_not_a_note(self, vault: Path) -> None:
+        tools = _converging(vault, k=2)
+        tools.dispatch("read", {"path": "schema.md"})
+        tools.dispatch("grep", {"pattern": "Schema"})
+        assert tools.converged is True
+
+    def test_a_refused_call_surfaces_nothing(self, vault: Path) -> None:
+        tools = _converging(vault, k=2)
+        tools.dispatch("grep", {"pattern": "x" * 500})  # too long: refused
+        tools.dispatch("grep", {"pattern": "("})  # invalid
+        assert tools.converged is True

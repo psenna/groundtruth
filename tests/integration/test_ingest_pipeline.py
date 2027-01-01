@@ -1156,3 +1156,51 @@ def test_the_survey_grep_has_no_path(env: tuple[IngestPipeline, Vault, Path]) ->
     assert isinstance(survey_tools, list)
     grep = next(t for t in survey_tools if t["function"]["name"] == "grep")
     assert "path" not in grep["function"]["parameters"]["properties"]
+
+
+class TestSurveyConvergence:
+    """§7.4: the survey ends once K calls in a row surface no new note."""
+
+    def _config(self, k: int) -> VaultConfig:
+        cfg = _config()
+        limits = cfg.limits.model_copy(update={"survey_converge_after": k})
+        return cfg.model_copy(update={"limits": limits})
+
+    def test_a_converged_survey_answers_without_tools_and_the_job_succeeds(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        survey = [
+            _tool("grep", {"pattern": "zzz-nothing"}),
+            _tool("grep", {"pattern": "yyy-nothing"}),
+            _text("none"),  # the final turn, offered no tools
+        ]
+        client = _RecordingBoth(survey + _happy_responses()[1:])
+        job = _run(pipeline, vault, client, self._config(2))
+
+        assert job.state is JobState.SUCCEEDED
+        assert client.tool_schemas[2] is None
+        final_turn = client.conversations[2][-1]
+        assert final_turn["role"] == "user"
+        assert "search is over" in str(final_turn["content"])
+        assert job.agent_runs["survey"].tool_calls == 2
+
+    def test_a_survey_that_answers_on_its_own_gets_no_final_turn(
+        self, env: tuple[IngestPipeline, Vault, Path]
+    ) -> None:
+        pipeline, vault, _ = env
+        client = _RecordingBoth(_happy_responses())
+        job = _run(pipeline, vault, client, self._config(2))
+        assert job.state is JobState.SUCCEEDED
+        assert client.tool_schemas[0] is not None
+        assert len(client.conversations[0]) == 1  # only the survey prompt
+
+
+class _RecordingBoth(_MessageRecordingClient):
+    def __init__(self, responses: list[LLMResponse | Exception]) -> None:
+        super().__init__(responses)
+        self.tool_schemas: list[object] = []
+
+    def complete(self, role: str, messages: object, **kw: object) -> LLMResponse:
+        self.tool_schemas.append(kw.get("tools"))
+        return super().complete(role, messages, **kw)

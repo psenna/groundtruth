@@ -62,6 +62,8 @@ class AgentOutcome:
     usage: TokenUsage = ZERO_USAGE
     #: Number of ``client.complete`` calls this run made.
     turns: int = 0
+    #: The tool set converged and the run ended on a final turn without tools (§7.4).
+    converged: bool = False
 
 
 def _initial_messages(system: str | Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -94,8 +96,15 @@ def run_agent(
     system: str | Sequence[Mapping[str, Any]],
     tools: ToolSet,
     budget: Budget,
+    *,
+    converged_prompt: str | None = None,
 ) -> AgentOutcome:
-    """Run the agent loop until the model stops requesting tools or the budget is spent."""
+    """Run the agent loop until the model stops requesting tools or the budget is spent.
+
+    With ``converged_prompt``, a tool set that reports ``converged`` (§7.4) ends the
+    loop: the prompt is sent as a user turn with no tools offered, and that turn's
+    text is the answer. Without it, convergence is ignored.
+    """
     messages = _initial_messages(system)
     transcript: list[ToolInvocation] = []
     usage = ZERO_USAGE
@@ -144,6 +153,9 @@ def run_agent(
             transcript.append(ToolInvocation(call.name, call.arguments, result))
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
 
+        if converged_prompt is not None and getattr(tools, "converged", False):
+            return _final_turn(client, role, messages, transcript, converged_prompt, usage, turns)
+
     return AgentOutcome(
         AgentStatus.FAILED,
         None,
@@ -152,6 +164,50 @@ def run_agent(
         error="agent loop did not converge",
         usage=usage,
         turns=turns,
+    )
+
+
+def _final_turn(
+    client: LLMLike,
+    role: str,
+    messages: list[dict[str, Any]],
+    transcript: list[ToolInvocation],
+    prompt: str,
+    usage: TokenUsage,
+    turns: int,
+) -> AgentOutcome:
+    """Ask for the answer with no tools offered; any tool call it makes is not run."""
+    messages.append({"role": "user", "content": prompt})
+    try:
+        turns += 1
+        response = client.complete(role, messages, tools=None)
+    except GroundtruthError as exc:
+        if is_transient(exc):
+            raise
+        return AgentOutcome(
+            AgentStatus.FAILED, None, transcript, messages, error=str(exc), usage=usage, turns=turns
+        )
+    usage = usage + response.usage
+    messages.append({"role": "assistant", "content": response.text})
+    if not (response.text or "").strip():
+        return AgentOutcome(
+            AgentStatus.FAILED,
+            None,
+            transcript,
+            messages,
+            error="the search converged but the final answer was empty",
+            usage=usage,
+            turns=turns,
+            converged=True,
+        )
+    return AgentOutcome(
+        AgentStatus.COMPLETED,
+        response.text,
+        transcript,
+        messages,
+        usage=usage,
+        turns=turns,
+        converged=True,
     )
 
 
