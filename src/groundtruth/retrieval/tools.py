@@ -42,6 +42,7 @@ class ReadOnlyTools:
         repeat_hint: str | None = None,
         show_remaining: bool = False,
         vault_wide_grep: bool = False,
+        converge_after: int | None = None,
     ) -> None:
         self._root = Path(vault_root).resolve()
         self.budget = budget
@@ -54,6 +55,20 @@ class ReadOnlyTools:
         self._vault_wide_grep = vault_wide_grep
         self._empty_streak = 0
         self._seen_greps: set[tuple[str, str]] = set()
+        #: §7.4 convergence: after this many calls in a row that surface no note
+        #: not seen before, the survey has searched enough. ``None`` never converges.
+        self._converge_after = converge_after
+        self._seen_notes: set[str] = set()
+        self._surfaced: set[str] = set()
+        self._quiet_streak = 0
+
+    @property
+    def converged(self) -> bool:
+        return self._converge_after is not None and self._quiet_streak >= self._converge_after
+
+    def _surface(self, rel: str) -> None:
+        if rel != "schema.md":
+            self._surfaced.add(rel)
 
     @property
     def schemas(self) -> list[dict[str, Any]]:
@@ -92,6 +107,8 @@ class ReadOnlyTools:
             if child.is_symlink():
                 continue
             entries.append(f"{child.name}/" if child.is_dir() else child.name)
+            if child.is_file() and child.suffix == ".md":
+                self._surface(child.relative_to(self._root).as_posix())
         return "\n".join(entries) if entries else "(empty)"
 
     def grep(self, pattern: str, path: str = ".") -> str:
@@ -114,14 +131,18 @@ class ReadOnlyTools:
         repeated = (pattern, path) in self._seen_greps
         self._seen_greps.add((pattern, path))
         raw_matches: list[str] = []
+        match_files: list[str] = []
         for file in self._iter_markdown(base):
             rel = file.relative_to(self._root).as_posix()
             for lineno, line in enumerate(file.read_text(encoding="utf-8").splitlines(), start=1):
                 if regex.search(line):
                     raw_matches.append(f"{rel}:{lineno}: {line}")
+                    match_files.append(rel)
 
         self._empty_streak = 0 if raw_matches else self._empty_streak + 1
         clamped = self.budget.clamp_matches(raw_matches)
+        for rel in match_files[: len(clamped.value)]:
+            self._surface(rel)
         body = "\n".join(clamped.value) if clamped.value else "(no matches)"
         bounded = self.budget.clamp_grep_output(body)
         text = bounded.value
@@ -146,6 +167,7 @@ class ReadOnlyTools:
         target = self._resolve(path)
         if target.is_symlink() or not target.is_file():
             return f"no such file: {path}"
+        self._surface(target.relative_to(self._root).as_posix())
         clamped = self.budget.clamp_read(target.read_text(encoding="utf-8"))
         if clamped.truncated:
             return clamped.value + "\n[... truncated at read_max_bytes ...]"
@@ -154,7 +176,11 @@ class ReadOnlyTools:
     def dispatch(self, name: str, arguments: dict[str, Any]) -> str:
         if name not in _DISPATCH:
             return f"unknown tool: {name}"
+        self._surfaced = set()
         result = _DISPATCH[name](self, arguments)
+        new = self._surfaced - self._seen_notes
+        self._seen_notes |= self._surfaced
+        self._quiet_streak = 0 if new else self._quiet_streak + 1
         if self._show_remaining and result != BUDGET_EXHAUSTED:
             left = max(0, self.budget.limits.max_tool_calls - self.budget.tool_calls)
             result += f"\n({left} tool calls left)"

@@ -31,5 +31,6 @@ BUILTIN_DEFAULTS: dict[str, Any] = {
         "organize_max_attempts": 2,
         "survey_shortlist": "shadow",
         "survey_shortlist_size": 30,
+        "survey_converge_after": 10,
     },
 }

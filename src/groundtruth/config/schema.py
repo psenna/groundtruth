@@ -60,6 +60,9 @@ class Limits(BaseModel):
     #: recorded on the job, not shown to the model) or ``on`` (shown).
     survey_shortlist: Literal["off", "shadow", "on"] = "shadow"
     survey_shortlist_size: int = Field(default=30, ge=1)
+    #: Survey convergence (§7.4): this many tool calls in a row that surface no new
+    #: note end the survey with a final turn that offers no tools.
+    survey_converge_after: int = Field(default=10, ge=1)
 
     @field_validator("survey_shortlist", mode="before")
     @classmethod

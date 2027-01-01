@@ -270,3 +270,102 @@ def test_turns_on_an_exhausted_run() -> None:
     outcome = run_agent(client, "answer", "sys", FakeTools(budget, {"ls": lambda: "x"}), budget)
     assert outcome.status is AgentStatus.EXHAUSTED
     assert outcome.turns == 2
+
+
+class _ToolsRecordingClient(ScriptedClient):
+    def __init__(self, responses: list[LLMResponse]) -> None:
+        super().__init__(responses)
+        self.tools_offered: list[Any] = []
+
+    def complete(
+        self,
+        role: str,
+        messages: Sequence[Any],
+        *,
+        tools: Sequence[Any] | None = None,
+    ) -> LLMResponse:
+        self.tools_offered.append(tools)
+        return super().complete(role, messages, tools=tools)
+
+
+class ConvergingTools(FakeTools):
+    """A FakeTools that reports convergence after ``after`` dispatches."""
+
+    def __init__(self, budget: Budget, funcs: dict[str, Any], after: int) -> None:
+        super().__init__(budget, funcs)
+        self._after = after
+        self._n = 0
+
+    @property
+    def converged(self) -> bool:
+        return self._n >= self._after
+
+    def dispatch(self, name: str, arguments: dict[str, Any]) -> str:
+        self._n += 1
+        return super().dispatch(name, arguments)
+
+
+_ANSWER_NOW = "Your searches stopped finding new notes. Answer now."
+
+
+def test_a_converged_tool_set_gets_one_final_turn_without_tools() -> None:
+    budget = Budget(BudgetLimits(max_tool_calls=30))
+    tools = ConvergingTools(budget, {"grep": lambda pattern: "(no matches)"}, after=2)
+    client = _ToolsRecordingClient(
+        [_call("grep", {"pattern": "a"}), _call("grep", {"pattern": "b"}), _say("notes/A.md")]
+    )
+    out = run_agent(client, "reduce", "find", tools, budget, converged_prompt=_ANSWER_NOW)
+    assert out.status is AgentStatus.COMPLETED
+    assert out.final_text == "notes/A.md"
+    assert out.converged is True
+    assert client.tools_offered[-1] is None  # the final turn offers no tools
+    assert client.tools_offered[0] is not None
+    assert client.calls[-1][-1] == {"role": "user", "content": _ANSWER_NOW}
+    assert out.turns == 3
+
+
+def test_tool_calls_in_the_final_turn_are_ignored_for_its_text() -> None:
+    budget = Budget(BudgetLimits(max_tool_calls=30))
+    tools = ConvergingTools(budget, {"grep": lambda pattern: "(no matches)"}, after=1)
+    final = LLMResponse(
+        role="answer",
+        model="m",
+        text="notes/A.md",
+        tool_calls=[ToolCall(id="c9", name="grep", arguments={"pattern": "z"})],
+        usage=TokenUsage(1, 1, 2),
+    )
+    client = ScriptedClient([_call("grep", {"pattern": "a"}), final])
+    out = run_agent(client, "reduce", "find", tools, budget, converged_prompt=_ANSWER_NOW)
+    assert out.status is AgentStatus.COMPLETED
+    assert out.final_text == "notes/A.md"
+    assert len(out.transcript) == 1  # the final turn's tool call was not run
+
+
+def test_an_empty_final_answer_fails_the_run() -> None:
+    budget = Budget(BudgetLimits(max_tool_calls=30))
+    tools = ConvergingTools(budget, {"grep": lambda pattern: "(no matches)"}, after=1)
+    client = ScriptedClient([_call("grep", {"pattern": "a"}), _say("")])
+    out = run_agent(client, "reduce", "find", tools, budget, converged_prompt=_ANSWER_NOW)
+    assert out.status is AgentStatus.FAILED
+    assert out.error is not None and "converged" in out.error
+
+
+def test_without_a_converged_prompt_convergence_is_ignored() -> None:
+    budget = Budget(BudgetLimits(max_tool_calls=30))
+    tools = ConvergingTools(budget, {"grep": lambda pattern: "(no matches)"}, after=1)
+    client = _ToolsRecordingClient(
+        [_call("grep", {"pattern": "a"}), _call("grep", {"pattern": "b"}), _say("done")]
+    )
+    out = run_agent(client, "answer", "q", tools, budget)
+    assert out.status is AgentStatus.COMPLETED
+    assert out.converged is False
+    assert all(t is not None for t in client.tools_offered)
+
+
+def test_a_run_that_ends_on_its_own_is_not_converged() -> None:
+    budget = Budget(BudgetLimits(max_tool_calls=30))
+    tools = ConvergingTools(budget, {"grep": lambda pattern: "(no matches)"}, after=5)
+    client = ScriptedClient([_call("grep", {"pattern": "a"}), _say("done")])
+    out = run_agent(client, "reduce", "find", tools, budget, converged_prompt=_ANSWER_NOW)
+    assert out.status is AgentStatus.COMPLETED
+    assert out.converged is False

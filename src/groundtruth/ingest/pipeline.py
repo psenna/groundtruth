@@ -92,6 +92,12 @@ _SURVEY_REPEAT_HINT = (
     "You already ran this exact search; the result will not change. Name the notes "
     "you have found, or answer 'none' if none is about this subject."
 )
+# Sent as the survey's last turn, with no tools, once it has converged (§7.4).
+_SURVEY_ANSWER_NOW = (
+    "Your last searches found no note you had not already seen, so the search is "
+    "over. Answer now: list the vault-relative paths of the notes this text relates "
+    "to, or answer 'none' if no note is about this subject."
+)
 # Bounds on the note-path list shown to the survey agent; the rest is reported
 # as a count, never dropped silently.
 _SURVEY_MAX_PATHS = 300
@@ -390,9 +396,17 @@ class IngestPipeline:
             repeat_hint=_SURVEY_REPEAT_HINT,
             show_remaining=True,
             vault_wide_grep=True,
+            converge_after=config.limits.survey_converge_after,
         )
         prompt = _survey_prompt(text, existing, shortlist=shortlist)
-        outcome = run_agent(client, REDUCE, prompt, tools, budget)
+        outcome = run_agent(
+            client,
+            REDUCE,
+            prompt,
+            tools,
+            budget,
+            converged_prompt=_SURVEY_ANSWER_NOW,
+        )
         acc.add_usage("survey", outcome.usage)
         acc.add_agent_run("survey", outcome, budget)
         if outcome.status is AgentStatus.EXHAUSTED:

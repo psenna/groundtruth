@@ -214,3 +214,30 @@ class TestSurveyShortlistYamlBooleans:
     def test_an_unknown_value_is_still_rejected(self, tmp_path: Path, repo: Path) -> None:
         with pytest.raises(ValidationError):
             self._load(tmp_path, repo, "sometimes")
+
+
+class TestSurveyConvergeAfter:
+    """§7.4: ``survey_converge_after`` defaults to 10 and is at least 1."""
+
+    def test_builtin_default_is_ten(self) -> None:
+        assert BUILTIN_DEFAULTS["limits"]["survey_converge_after"] == 10
+
+    def test_per_vault_override(self, tmp_path: Path, repo: Path) -> None:
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(
+            f"state_dir: {tmp_path / 'state'}\n"
+            f"vaults:\n  work: {repo}\n"
+            "defaults:\n  limits:\n    survey_converge_after: 4\n"
+        )
+        cfg = load_vault_config("work", cli_config=cfg_path, environ={})
+        assert cfg.limits.survey_converge_after == 4
+
+    def test_zero_is_rejected(self, tmp_path: Path, repo: Path) -> None:
+        cfg_path = tmp_path / "config.yaml"
+        cfg_path.write_text(
+            f"state_dir: {tmp_path / 'state'}\n"
+            f"vaults:\n  work: {repo}\n"
+            "defaults:\n  limits:\n    survey_converge_after: 0\n"
+        )
+        with pytest.raises((ConfigError, ValidationError)):
+            load_vault_config("work", cli_config=cfg_path, environ={})
