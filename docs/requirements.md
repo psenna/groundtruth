@@ -311,6 +311,17 @@ failure is reported with its remedy — raise `max_tool_calls` for this vault.
 This is the one place the two pipelines diverge. Recovery refuses because there is
 a user waiting for an answer; ingestion fails because there is not.
 
+**Convergence.** The survey has searched enough once its searches stop finding
+notes. A tool call *surfaces* a note when its result names a note path the survey
+has not seen before in this job — a `grep` match, a `read`, or an `ls` entry.
+After `survey_converge_after` consecutive tool calls (default 10, per vault) that
+surface no note, the survey has **converged**: the loop stops offering tools and
+asks for the answer in one last turn. Convergence is a normal end of the survey,
+not exhaustion — the job proceeds with the notes the answer names. It is enforced
+by the loop, not asked for in the prompt. `max_tool_calls` still applies, and
+reaching it before convergence still fails the job. Recovery (§8) does not
+converge; its budget behavior is unchanged.
+
 **Candidate shortlist.** Before the loop starts, the existing notes are ranked
 against the incoming text, deterministically and from frontmatter only:
 
@@ -695,6 +706,7 @@ defaults:                 # applied to every vault unless overridden
     vocab_max_bytes: 4096
     survey_shortlist: shadow     # off | shadow | on (§7.4)
     survey_shortlist_size: 30
+    survey_converge_after: 10    # §7.4
 ```
 
 ### 11.3 Per-vault — `.groundtruth.yaml`
